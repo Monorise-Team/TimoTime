@@ -2,6 +2,7 @@ import "server-only";
 import { CoreApiError, paginate, type CoreClient } from "@monorise-team/sdk";
 import { TIMOTIME_PERMISSIONS } from "@timotime/contracts";
 import { withTeamScope, type PrismaClient } from "@timotime/db";
+import { createDbAbsenceProvider } from "./absences";
 import { config } from "./config";
 import { getMachineCoreClient } from "./core";
 import { CoreMachineTokenError } from "./core-machine";
@@ -194,7 +195,6 @@ export async function loadOrganizationTimeEntriesForReminders(
 export function createRemindersRunner(options: CreateRemindersRunnerOptions = {}): RemindersRunner {
   const getNow = options.now ?? (() => new Date());
   const directoryCacheTtlMs = options.directoryCacheTtlMs ?? DEFAULT_DIRECTORY_CACHE_TTL_MS;
-  const absenceProvider = options.absenceProvider ?? NOOP_ABSENCE_PROVIDER;
   const warn = options.warn ?? ((message: string) => console.warn(message));
   const onError =
     options.onError ??
@@ -213,6 +213,12 @@ export function createRemindersRunner(options: CreateRemindersRunnerOptions = {}
   function resolveDb(): PrismaClient {
     return options.db ?? getDb();
   }
+
+  const absenceProvider =
+    options.absenceProvider ??
+    (options.loadOrganizationEntries && !options.db
+      ? NOOP_ABSENCE_PROVIDER
+      : createDbAbsenceProvider(resolveDb, REMINDERS_SYSTEM_ACCOUNT_ID));
 
   async function listOrganizations(): Promise<readonly string[]> {
     if (options.listOrganizationIds) {

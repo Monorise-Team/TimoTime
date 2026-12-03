@@ -80,6 +80,9 @@ function mockTeamDb(allRows: dbModule.TimeEntryModel[]) {
       timeEntry: {
         findMany: async () => visible,
       },
+      employeeAbsence: {
+        findMany: async () => [],
+      },
     } as unknown as dbModule.Tx;
     return fn(fakeTx);
   });

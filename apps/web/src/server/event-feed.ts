@@ -3,12 +3,15 @@ import {
   coreEvents,
   createEventConsumer,
   createEventFeedPoller,
+  defineEventCatalog,
+  hirahrEvents,
   type EventConsumer,
   type EventFeedPoller,
   type FeedPage,
 } from "@monorise-team/events";
 import type { CoreClient } from "@monorise-team/sdk";
 import { TIMOTIME_PERMISSIONS } from "@timotime/contracts";
+import { applyEventSyncScope, type Tx } from "@timotime/db";
 import { config } from "./config";
 import { getMachineCoreClient } from "./core";
 import { getDb } from "./db";
@@ -18,16 +21,74 @@ import { trackOrganizationForReminders } from "./reminder-orgs";
 const CORE_EVENT_CONSUMER_NAME = "timotime";
 const CORE_FEED_CURSOR_ID = "core";
 const DEFAULT_FEED_LIMIT = 100;
+const ABSENCE_RESOURCE_TYPE = "absence";
+
+/** Połączony katalog zdarzeń odbieranych z kanału Core: Core oraz HiraHR (K-05, ADR-0105). */
+const TIMOTIME_EVENT_CATALOG = defineEventCatalog([...coreEvents.definitions, ...hirahrEvents.definitions]);
 
 /** Minimalny podzbiór klienta transakcji potrzebny odbiorcy zdarzeń (ułatwia wstrzyknięcie atrapy w testach). */
 export interface EventFeedTx {
+  $executeRaw?: Tx["$executeRaw"];
   processedEvent: {
     findUnique(args: { where: { consumer_eventId: { consumer: string; eventId: string } } }): Promise<unknown | null>;
     create(args: { data: { consumer: string; eventId: string; processedAt: Date } }): Promise<unknown>;
   };
+  eventResourceVersion?: {
+    findUnique(args: {
+      where: {
+        consumer_resourceType_resourceId: {
+          consumer: string;
+          resourceType: string;
+          resourceId: string;
+        };
+      };
+      select: { resourceVersion: true };
+    }): Promise<{ resourceVersion: number } | null>;
+    upsert(args: {
+      where: {
+        consumer_resourceType_resourceId: {
+          consumer: string;
+          resourceType: string;
+          resourceId: string;
+        };
+      };
+      create: {
+        consumer: string;
+        resourceType: string;
+        resourceId: string;
+        resourceVersion: number;
+      };
+      update: { resourceVersion: number };
+    }): Promise<unknown>;
+  };
+  employeeAbsence?: {
+    upsert(args: {
+      where: {
+        organizationId_resourceId: {
+          organizationId: string;
+          resourceId: string;
+        };
+      };
+      create: {
+        organizationId: string;
+        resourceId: string;
+        employeeId: string;
+        startDate: string;
+        endDate: string;
+        resourceVersion: number;
+      };
+      update: {
+        employeeId: string;
+        startDate: string;
+        endDate: string;
+        resourceVersion: number;
+      };
+    }): Promise<unknown>;
+    deleteMany(args: { where: { organizationId: string; resourceId: string } }): Promise<unknown>;
+  };
 }
 
-/** Minimalny podzbiór klienta bazy danych potrzebny kanałowi zdarzeń Core (bez danych firmowych i bez RLS). */
+/** Minimalny podzbiór klienta bazy danych potrzebny kanałowi zdarzeń Core. */
 export interface EventFeedDb {
   $transaction<R>(fn: (tx: EventFeedTx) => Promise<R>): Promise<R>;
   eventFeedCursor: {
@@ -48,15 +109,32 @@ export interface CreateCoreEventPollerOptions {
   onError?: (error: unknown) => void;
 }
 
+function requireAbsenceTxStores(tx: EventFeedTx): {
+  $executeRaw: Tx["$executeRaw"];
+  employeeAbsence: NonNullable<EventFeedTx["employeeAbsence"]>;
+  eventResourceVersion: NonNullable<EventFeedTx["eventResourceVersion"]>;
+} {
+  if (!tx.$executeRaw || !tx.employeeAbsence || !tx.eventResourceVersion) {
+    throw new Error("Klient transakcji kanału zdarzeń nie udostępnia tabel nieobecności HiraHR");
+  }
+  return {
+    $executeRaw: tx.$executeRaw.bind(tx),
+    employeeAbsence: tx.employeeAbsence,
+    eventResourceVersion: tx.eventResourceVersion,
+  };
+}
+
 /**
- * Tworzy idempotentnego odbiorcę zdarzeń z MonoriseCore (`@monorise-team/events`).
- * Zapisuje przetworzone identyfikatory w `processed_events`, a po zdarzeniu zmiany uprawnień
- * natychmiast unieważnia pamięć podręczną migawek uprawnień dla firmy i konta.
+ * Tworzy idempotentnego odbiorcę zdarzeń z kanału Core (`@monorise-team/events`):
+ * - `organization.permissions.changed`: natychmiast unieważnia pamięć podręczną uprawnień,
+ * - `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105): synchronizuje
+ *   nieobecności w `employee_absences` pod RLS i utrzymuje wersję/tombstone w `event_resource_versions`,
+ *   aby spóźnione starsze zdarzenie nigdy nie odtworzyło odwołanej nieobecności.
  */
 export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
-  return createEventConsumer<EventFeedTx, typeof coreEvents.definitions>({
+  return createEventConsumer<EventFeedTx, typeof TIMOTIME_EVENT_CATALOG.definitions>({
     consumer: CORE_EVENT_CONSUMER_NAME,
-    catalog: coreEvents,
+    catalog: TIMOTIME_EVENT_CATALOG,
     transaction: (work) => db.$transaction(work),
     processed: {
       isProcessed: async (tx, consumer, eventId) =>
@@ -71,6 +149,29 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
         });
       },
     },
+    resourceVersions: {
+      // Dla nieobecności HiraHR kolejność wersji obowiązuje łącznie dla `approved` i `cancelled`
+      // po tym samym `resourceId`, aby spóźnione starsze `approved` po `cancelled` było odrzucane jako `stale`.
+      get: async (tx, resourceType, resourceId) => {
+        if (resourceType !== ABSENCE_RESOURCE_TYPE) {
+          return null;
+        }
+        if (!tx.eventResourceVersion) {
+          throw new Error("Klient transakcji kanału zdarzeń nie udostępnia tabeli eventResourceVersion");
+        }
+        const row = await tx.eventResourceVersion.findUnique({
+          where: {
+            consumer_resourceType_resourceId: {
+              consumer: CORE_EVENT_CONSUMER_NAME,
+              resourceType,
+              resourceId,
+            },
+          },
+          select: { resourceVersion: true },
+        });
+        return row?.resourceVersion ?? null;
+      },
+    },
     handlers: {
       "organization.permissions.changed": async (event) => {
         if (event.organizationId) {
@@ -80,6 +181,92 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           organizationId: event.organizationId ?? undefined,
           accountId: event.resourceId,
         });
+      },
+      "hirahr.absence.approved": async (event, { tx, consumer }) => {
+        if (!event.organizationId) {
+          throw new Error("Zdarzenie hirahr.absence.approved wymaga organizationId");
+        }
+        if (event.resourceType !== ABSENCE_RESOURCE_TYPE) {
+          throw new Error(`Nieoczekiwany resourceType w hirahr.absence.approved: ${event.resourceType}`);
+        }
+        const stores = requireAbsenceTxStores(tx);
+        await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
+        await stores.employeeAbsence.upsert({
+          where: {
+            organizationId_resourceId: {
+              organizationId: event.organizationId,
+              resourceId: event.resourceId,
+            },
+          },
+          create: {
+            organizationId: event.organizationId,
+            resourceId: event.resourceId,
+            employeeId: event.data.employeeId,
+            startDate: event.data.startDate,
+            endDate: event.data.endDate,
+            resourceVersion: event.resourceVersion,
+          },
+          update: {
+            employeeId: event.data.employeeId,
+            startDate: event.data.startDate,
+            endDate: event.data.endDate,
+            resourceVersion: event.resourceVersion,
+          },
+        });
+        await stores.eventResourceVersion.upsert({
+          where: {
+            consumer_resourceType_resourceId: {
+              consumer,
+              resourceType: event.resourceType,
+              resourceId: event.resourceId,
+            },
+          },
+          create: {
+            consumer,
+            resourceType: event.resourceType,
+            resourceId: event.resourceId,
+            resourceVersion: event.resourceVersion,
+          },
+          update: {
+            resourceVersion: event.resourceVersion,
+          },
+        });
+        trackOrganizationForReminders(event.organizationId);
+      },
+      "hirahr.absence.cancelled": async (event, { tx, consumer }) => {
+        if (!event.organizationId) {
+          throw new Error("Zdarzenie hirahr.absence.cancelled wymaga organizationId");
+        }
+        if (event.resourceType !== ABSENCE_RESOURCE_TYPE) {
+          throw new Error(`Nieoczekiwany resourceType w hirahr.absence.cancelled: ${event.resourceType}`);
+        }
+        const stores = requireAbsenceTxStores(tx);
+        await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
+        await stores.employeeAbsence.deleteMany({
+          where: {
+            organizationId: event.organizationId,
+            resourceId: event.resourceId,
+          },
+        });
+        await stores.eventResourceVersion.upsert({
+          where: {
+            consumer_resourceType_resourceId: {
+              consumer,
+              resourceType: event.resourceType,
+              resourceId: event.resourceId,
+            },
+          },
+          create: {
+            consumer,
+            resourceType: event.resourceType,
+            resourceId: event.resourceId,
+            resourceVersion: event.resourceVersion,
+          },
+          update: {
+            resourceVersion: event.resourceVersion,
+          },
+        });
+        trackOrganizationForReminders(event.organizationId);
       },
     },
   });

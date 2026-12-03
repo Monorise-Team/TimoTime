@@ -19,6 +19,7 @@ import {
   Me,
   StartTimeEntryInput,
   StopTimeEntryInput,
+  TeamAbsence,
   TeamCurrentList,
   TeamEmployee,
   TeamTimeEntriesList,
@@ -170,6 +171,7 @@ function buildSchemaRegistry(routes: readonly RouteDefinition[]) {
   register("TimeEntriesList", TimeEntriesList);
   register("TeamEmployee", TeamEmployee);
   register("TeamTimeEntry", TeamTimeEntry);
+  register("TeamAbsence", TeamAbsence);
   register("TeamCurrentList", TeamCurrentList);
   register("TeamTimeEntriesList", TeamTimeEntriesList);
 
