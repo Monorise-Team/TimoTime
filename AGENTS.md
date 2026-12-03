@@ -95,7 +95,7 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie (ADR-0095). Logowa
 - `pnpm check` wymaga uruchomionej lokalnej bazy PostgreSQL (`pnpm db:up && pnpm db:migrate`).
 - Zmiany w logowaniu, uprawnieniach i strukturze bazy scalane są dopiero po zgodzie właściciela projektu.
 - Token maszynowy serwera (`timotime-web`, `apps/web/src/server/core-machine.ts`) korzysta z zakresów `core:permissions.read core:directory.read core:events.read core:notifications.send`.
-- Odbiorca kanału zdarzeń Core (`apps/web/src/server/event-feed.ts`) obsługuje `organization.permissions.changed` oraz `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105) z tombstonem wersji w `event_resource_versions`; TimoTime nie przechowuje ani nie pokazuje rodzaju nieobecności (tylko „Nieobecność”).
+- Odbiorca kanału zdarzeń Core (`apps/web/src/server/event-feed.ts`) obsługuje `organization.permissions.changed`, `organization.calendar.updated` (ADR-0107, unieważnia cache kalendarza w `apps/web/src/server/company-calendar.ts`) oraz `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105) z tombstonem wersji w `event_resource_versions`; TimoTime nie przechowuje ani nie pokazuje rodzaju nieobecności (tylko „Nieobecność”).
 - Zadanie w tle wysyłające przypomnienia e-mail (`timotime.reminders`, `TIMOTIME_REMINDERS_INTERVAL_MS`, domyślnie co 5 min) startuje w `apps/web/src/instrumentation.ts`; szczegóły w [docs/agents/reminders.md](docs/agents/reminders.md).
 
 ## Polecenia

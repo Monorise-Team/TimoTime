@@ -8,6 +8,7 @@
 import { createFakeCore, type FakeCore, type FakeOrganizationBuilder } from "@monorise-team/testing";
 import { uuidv7, withUser, type Actor } from "@timotime/db";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { invalidateCompanyCalendarCache } from "@/server/company-calendar";
 import { resetMachineCoreTokenCache, setCoreRetryForTests } from "@/server/core";
 import {
   CORE_DIRECTORY_READ_SCOPE,
@@ -17,6 +18,7 @@ import {
   CORE_PERMISSIONS_REGISTER_SCOPE,
 } from "@/server/core-machine";
 import { getDb } from "@/server/db";
+import { createCoreEventPoller } from "@/server/event-feed";
 import { resetTrackedReminderOrganizationsForTests } from "@/server/reminder-orgs";
 import { createRemindersRunner } from "@/server/reminders";
 import type { WorkSchedule } from "@/server/reminders-rules";
@@ -52,6 +54,7 @@ let counters: {
 
 const seededActors: Actor[] = [];
 const seededSessionIds: string[] = [];
+const trackedEventIds = new Set<string>();
 
 async function seedEntry(params: {
   organizationId: string;
@@ -95,6 +98,14 @@ async function seedSession(organizationId: string, accountId: string): Promise<s
   return id;
 }
 
+async function resetEventCursor(): Promise<void> {
+  await getDb().eventFeedCursor.upsert({
+    where: { id: "core" },
+    create: { id: "core", sequence: "0" },
+    update: { sequence: "0" },
+  });
+}
+
 async function cleanupSeededData(): Promise<void> {
   const db = getDb();
   const seenActors = new Set<string>();
@@ -108,6 +119,13 @@ async function cleanupSeededData(): Promise<void> {
   if (sessionIds.length > 0) {
     await db.session.deleteMany({ where: { id: { in: sessionIds } } });
   }
+  if (trackedEventIds.size > 0) {
+    await db.processedEvent.deleteMany({
+      where: { eventId: { in: [...trackedEventIds] } },
+    });
+    trackedEventIds.clear();
+  }
+  await resetEventCursor();
 }
 
 beforeAll(async () => {
@@ -131,9 +149,10 @@ beforeAll(async () => {
   });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   process.env = { ...originalEnv };
   fakeCore.reset();
+  await resetEventCursor();
   acme = fakeCore.organization({ name: "Acme", domain: "acme.test" });
   acme.grantEntitlement("timotime");
 
@@ -152,6 +171,7 @@ beforeEach(() => {
   process.env.CORE_API_URL = FAKE_CORE_URL;
   process.env.TIMOTIME_APP_URL = APP_URL;
   resetMachineCoreTokenCache();
+  invalidateCompanyCalendarCache();
   resetTrackedReminderOrganizationsForTests();
   setCoreRetryForTests(FAST_RETRY);
 
@@ -172,6 +192,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   setCoreRetryForTests();
   resetMachineCoreTokenCache();
+  invalidateCompanyCalendarCache();
   resetTrackedReminderOrganizationsForTests();
 });
 
@@ -371,5 +392,96 @@ describe("zadanie przypomnień o czasie pracy z bazą PostgreSQL (RLS)", () => {
     expect(acmeNotifs).toHaveLength(1);
     expect(acmeNotifs[0]?.body.recipientAccountId).toBe(anna.accountId);
     expect(globexNotifs).toHaveLength(0);
+  });
+
+  it("pomija dzień wolny firmy z kalendarza Core (14.08.2026) i w poniedziałek sprawdza czwartek 13.08 (ADR-0107)", async () => {
+    const anna = acme.addEmployee({ firstName: "Anna", lastName: "Nowak", products: ["timotime"] });
+    const piotr = acme.addEmployee({ firstName: "Piotr", lastName: "Zieliński", products: ["timotime"] });
+    employeeSchedules.set(anna.employeeId, FULL_TIME);
+    employeeSchedules.set(piotr.employeeId, FULL_TIME);
+    acme.addDayOff({ date: "2026-08-14", name: "Dzień wolny za 15 sierpnia" });
+
+    // Piotr przepracował czwartek 13.08, Anna nie ma wpisu za czwartek 13.08
+    await seedEntry({
+      organizationId: acme.id,
+      accountId: piotr.accountId,
+      employeeId: piotr.employeeId,
+      startedAt: "2026-08-13T06:00:00.000Z",
+      endedAt: "2026-08-13T14:00:00.000Z",
+    });
+
+    const runner = createRemindersRunner({ db: getDb(), organizationIds: [acme.id] });
+
+    // Piątek 2026-08-14 09:00 CEST (07:00Z): dzień wolny firmy -> brak przypomnienia dla Anny ani Piotra
+    const onCompanyDayOff = await runner.runOnce(new Date("2026-08-14T07:00:00.000Z"));
+    expect(onCompanyDayOff.queued).toBe(0);
+    expect(queued).toHaveLength(0);
+
+    // Poniedziałek 2026-08-17 09:00 CEST (07:00Z): poprzedni dzień pracy to czwartek 13.08 (14.08 pominięte)
+    // Piotr ma wpis za 13.08 -> bez przypomnienia; Anna dostaje przypomnienie za 13.08
+    const onMonday = await runner.runOnce(new Date("2026-08-17T07:00:00.000Z"));
+    expect(onMonday.queued).toBe(1);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({
+      organizationId: acme.id,
+      idempotencyKey: `timotime-missing:${anna.employeeId}:2026-08-13`,
+      body: {
+        recipientAccountId: anna.accountId,
+        category: "timotime.reminders",
+      },
+    });
+  });
+
+  it("gdy kalendarz firmy w Core jest niedostępny, nie wysyła przypomnień i wznawia po powrocie Core (ADR-0107)", async () => {
+    const anna = acme.addEmployee({ firstName: "Anna", lastName: "Nowak", products: ["timotime"] });
+    employeeSchedules.set(anna.employeeId, FULL_TIME);
+
+    fakeCore.failNext("directoryCalendar", { status: 503 }, { times: 3 });
+
+    const warnings: string[] = [];
+    const runner = createRemindersRunner({
+      db: getDb(),
+      organizationIds: [acme.id],
+      warn: (msg) => warnings.push(msg),
+    });
+
+    const failedRun = await runner.runOnce(new Date("2026-08-14T07:00:00.000Z"));
+    expect(failedRun).toMatchObject({ organizationsChecked: 1, organizationErrors: 1, queued: 0 });
+    expect(queued).toHaveLength(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("HTTP 503");
+    expect(warnings[0]).not.toContain("Anna");
+    expect(warnings[0]).not.toContain(anna.accountId);
+
+    // Gdy Core wraca, kolejny cykl pobiera kalendarz i normalnie wysyła przypomnienie
+    const recoveredRun = await runner.runOnce(new Date("2026-08-14T07:05:00.000Z"));
+    expect(recoveredRun).toMatchObject({ organizationErrors: 0, queued: 1 });
+    expect(queued).toHaveLength(1);
+  });
+
+  it("zdarzenie organization.calendar.updated w kanale Core unieważnia cache kalendarza w bazowym pollerze", async () => {
+    const anna = acme.addEmployee({ firstName: "Anna", lastName: "Nowak", products: ["timotime"] });
+    employeeSchedules.set(anna.employeeId, FULL_TIME);
+
+    const runner = createRemindersRunner({ db: getDb(), organizationIds: [acme.id] });
+
+    // 1. Pierwsze uruchomienie (przed 09:00 CEST) buforuje kalendarz 2026 bez dnia wolnego 14.08
+    await runner.runOnce(new Date("2026-08-14T06:30:00.000Z"));
+    expect(fakeCore.calls.directoryCalendar).toBe(1);
+
+    // 2. Firma dodaje 14.08.2026 jako dzień wolny i emituje organization.calendar.updated
+    acme.addDayOff({ date: "2026-08-14", name: "Dzień wolny za 15 sierpnia" });
+    const event = acme.emitCalendarUpdated(2026);
+    trackedEventIds.add(event.id);
+
+    const poller = createCoreEventPoller({ db: getDb() });
+    const feedResult = await poller.runOnce();
+    expect(feedResult).toMatchObject({ processed: 1, duplicate: 0, ignored: 0, caughtUp: true });
+
+    // 3. O 09:00 CEST (nadal w oknie TTL) cache jest unieważniony -> ponowny odczyt z Core i brak przypomnienia dla Anny
+    const atNine = await runner.runOnce(new Date("2026-08-14T07:00:00.000Z"));
+    expect(fakeCore.calls.directoryCalendar).toBe(2);
+    expect(atNine.queued).toBe(0);
+    expect(queued).toHaveLength(0);
   });
 });

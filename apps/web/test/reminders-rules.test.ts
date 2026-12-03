@@ -1,7 +1,8 @@
 /**
  * Testy jednostkowe czystych reguł przypomnień o czasie pracy (`reminders-rules.ts`):
- * polskie święta (2026: Wielkanoc 5.04, Boże Ciało 4.06), poprzedni dzień pracy, progi stopera,
- * sumy tygodnia ISO, klucze idempotencji, teksty bez form rodzajowych i obsługę zmian czasu DST.
+ * dni wolne z kalendarza firmy w Core (święta ustawowe i dni wolne firmy, ADR-0107),
+ * poprzedni dzień pracy, progi stopera, sumy tygodnia ISO, klucze idempotencji,
+ * teksty bez form rodzajowych i obsługę zmian czasu DST.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -11,16 +12,14 @@ import {
   buildMissingHoursMessage,
   buildWeeklySummaryIdempotencyKey,
   buildWeeklySummaryMessage,
-  computeEasterSunday,
   computeWorkedMinutesInRange,
   evaluateEmployeeReminders,
   findPreviousWorkingDay,
   getForgottenTimerThresholdMinutes,
   getIsoWeek,
-  getPolishPublicHolidays,
   getWeeklyScheduleSummary,
   getZonedDateTimeParts,
-  isPolishPublicHoliday,
+  isWorkingDay,
   localDayBoundsUtc,
   localStartOfDayUtc,
   roundMissingMinutesTo15,
@@ -65,63 +64,112 @@ function makeWorkEntry(overrides: {
   };
 }
 
-describe("polskie dni ustawowo wolne od pracy", () => {
-  it("wylicza Wielkanoc i wszystkie 14 świąt dla 2026 roku (Wielkanoc 5.04, Boże Ciało 4.06)", () => {
-    expect(computeEasterSunday(2026)).toEqual({ year: 2026, month: 4, day: 5 });
+const SAMPLE_DAYS_OFF_2026 = new Set([
+  "2026-04-05", // Niedziela Wielkanocna
+  "2026-04-06", // Poniedziałek Wielkanocny
+  "2026-05-01", // Święto Pracy
+  "2026-08-14", // Dzień wolny firmy Acme za 15 sierpnia (ADR-0107)
+  "2026-08-15", // Wniebowzięcie NMP
+  "2026-11-11", // Święto Niepodległości
+  "2026-12-24", // Wigilia
+  "2026-12-25", // Boże Narodzenie 1
+  "2026-12-26", // Boże Narodzenie 2
+]);
+const isSampleCompanyDayOff = (date: string) => SAMPLE_DAYS_OFF_2026.has(date);
 
-    const holidays2026 = [...getPolishPublicHolidays(2026)].sort();
-    expect(holidays2026).toEqual([
-      "2026-01-01", // Nowy Rok
-      "2026-01-06", // Trzech Króli
-      "2026-04-05", // Niedziela Wielkanocna
-      "2026-04-06", // Poniedziałek Wielkanocny
-      "2026-05-01", // Święto Pracy
-      "2026-05-03", // Konstytucji 3 Maja
-      "2026-05-24", // Zielone Świątki (+49)
-      "2026-06-04", // Boże Ciało (+60)
-      "2026-08-15", // Wniebowzięcie NMP
-      "2026-11-01", // Wszystkich Świętych
-      "2026-11-11", // Święto Niepodległości
-      "2026-12-24", // Wigilia Bożego Narodzenia
-      "2026-12-25", // Boże Narodzenie 1
-      "2026-12-26", // Boże Narodzenie 2
-    ]);
-    expect(isPolishPublicHoliday("2026-04-05")).toBe(true);
-    expect(isPolishPublicHoliday("2026-06-04")).toBe(true);
-    expect(isPolishPublicHoliday("2026-11-11")).toBe(true);
-    expect(isPolishPublicHoliday("2026-12-24")).toBe(true);
-    expect(isPolishPublicHoliday("2026-11-12")).toBe(false);
+describe("dni wolne z kalendarza firmy w Core (ADR-0107) i nieobecności z HiraHR", () => {
+  it("traktuje dzień wolny firmy (np. piątek 14.08.2026) i święto ustawowe jako dzień niepracujący", () => {
+    expect(isWorkingDay(FULL_TIME_SCHEDULE, "2026-08-13", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(true);
+    expect(isWorkingDay(FULL_TIME_SCHEDULE, "2026-08-14", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(false);
+    expect(isWorkingDay(FULL_TIME_SCHEDULE, "2026-11-11", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(false);
+    // Bez przekazania kalendarza z Core 14.08 i 11.11 nie są lokalnie zgadywane
+    expect(isWorkingDay(FULL_TIME_SCHEDULE, "2026-08-14")).toBe(true);
+    expect(isWorkingDay(FULL_TIME_SCHEDULE, "2026-11-11")).toBe(true);
   });
 
-  it("wylicza poprawnie Wielkanoc w innych latach (w tym marzec i lata przestępne)", () => {
-    expect(computeEasterSunday(2024)).toEqual({ year: 2024, month: 3, day: 31 });
-    expect(isPolishPublicHoliday("2024-04-01")).toBe(true); // Poniedziałek Wielkanocny
-    expect(isPolishPublicHoliday("2024-05-30")).toBe(true); // Boże Ciało
+  it("nie wysyła przypomnień w dzień wolny firmy (piątek 14.08.2026) i skraca plan tygodnia do czwartku", () => {
+    const anna: ReminderEmployee = { id: "emp-anna", accountId: "acc-anna", effectiveWorkSchedule: FULL_TIME_SCHEDULE };
 
-    expect(computeEasterSunday(2025)).toEqual({ year: 2025, month: 4, day: 20 });
-    expect(isPolishPublicHoliday("2025-06-19")).toBe(true);
+    // Piątek 2026-08-14 09:00 CEST (07:00Z): brak wpisu w czwartek, ale piątek to dzień wolny firmy -> brak przypomnienia
+    expect(
+      evaluateEmployeeReminders({
+        employee: anna,
+        entries: [],
+        now: new Date("2026-08-14T07:00:00.000Z"),
+        timeZone: WARSAW,
+        isCompanyDayOff: isSampleCompanyDayOff,
+      }),
+    ).toEqual([]);
 
-    expect(computeEasterSunday(2027)).toEqual({ year: 2027, month: 3, day: 28 });
-    expect(isPolishPublicHoliday("2027-05-27")).toBe(true);
+    // Piątek 2026-08-14 15:00 CEST (13:00Z): ostatnim dniem pracy tygodnia był czwartek 13.08 -> brak podsumowania w piątek
+    expect(
+      evaluateEmployeeReminders({
+        employee: anna,
+        entries: [],
+        now: new Date("2026-08-14T13:00:00.000Z"),
+        timeZone: WARSAW,
+        isCompanyDayOff: isSampleCompanyDayOff,
+      }),
+    ).toEqual([]);
 
-    expect(computeEasterSunday(2028)).toEqual({ year: 2028, month: 4, day: 16 });
-    expect(isPolishPublicHoliday("2028-06-15")).toBe(true);
+    // Czwartek 2026-08-13 15:00 CEST (13:00Z): tydzień 10-14.08 z wolnym piątkiem 14.08 ma plan 32 h i kończy się w czwartek
+    const thursdaySummary = evaluateEmployeeReminders({
+      employee: anna,
+      entries: [
+        makeWorkEntry({ id: "d1", startedAt: "2026-08-10T06:00:00.000Z", endedAt: "2026-08-10T14:00:00.000Z" }),
+        makeWorkEntry({ id: "d2", startedAt: "2026-08-11T06:00:00.000Z", endedAt: "2026-08-11T14:00:00.000Z" }),
+        makeWorkEntry({ id: "d3", startedAt: "2026-08-12T06:00:00.000Z", endedAt: "2026-08-12T14:00:00.000Z" }),
+        makeWorkEntry({ id: "d4", startedAt: "2026-08-13T06:00:00.000Z", endedAt: null }), // 7 h do 15:00 -> brakuje 1 h z 32 h
+      ],
+      now: new Date("2026-08-13T13:00:00.000Z"),
+      timeZone: WARSAW,
+      isCompanyDayOff: isSampleCompanyDayOff,
+    });
+    expect(thursdaySummary).toHaveLength(1);
+    expect(thursdaySummary[0]).toMatchObject({
+      kind: "weekly-summary",
+      title: "Podsumowanie tygodnia: brakuje 1 godz.",
+    });
+
+    // Poniedziałek 2026-08-17 09:00 CEST (07:00Z): poprzedni dzień pracy pomija wolny piątek 14.08 i wskazuje czwartek 13.08
+    const mondayMissing = evaluateEmployeeReminders({
+      employee: anna,
+      entries: [],
+      now: new Date("2026-08-17T07:00:00.000Z"),
+      timeZone: WARSAW,
+      isCompanyDayOff: isSampleCompanyDayOff,
+    });
+    expect(mondayMissing).toHaveLength(1);
+    expect(mondayMissing[0]?.idempotencyKey).toBe("timotime-missing:emp-anna:2026-08-13");
   });
 });
 
 describe("poprzedni dzień pracy i obsługa nieobecności", () => {
-  it("dla pełnego etatu w poniedziałek wskazuje piątek, a po świętach pomija dni wolne", () => {
+  it("dla pełnego etatu w poniedziałek wskazuje piątek, a po dniach wolnych z kalendarza pomija dni wolne", () => {
     // Poniedziałek 2026-11-23 -> poprzedni dzień pracy to piątek 2026-11-20
-    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-11-23")).toBe("2026-11-20");
+    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-11-23", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(
+      "2026-11-20",
+    );
+
+    // Poniedziałek 2026-08-17 (po wolnym piątku firmy 14.08) -> czwartek 2026-08-13
+    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-08-17", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(
+      "2026-08-13",
+    );
 
     // Czwartek 2026-11-12 (po święcie 11.11) -> wtorek 2026-11-10
-    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-11-12")).toBe("2026-11-10");
+    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-11-12", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(
+      "2026-11-10",
+    );
 
     // Wtorek po Wielkanocy 2026-04-07 (Poniedziałek Wielkanocny 6.04, Niedziela 5.04, Sobota 4.04) -> piątek 2026-04-03
-    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-04-07")).toBe("2026-04-03");
+    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-04-07", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(
+      "2026-04-03",
+    );
 
     // Poniedziałek 2026-12-28 (24, 25, 26 grudnia święta, 27 niedziela) -> środa 2026-12-23
-    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-12-28")).toBe("2026-12-23");
+    expect(findPreviousWorkingDay(FULL_TIME_SCHEDULE, "2026-12-28", { isCompanyDayOff: isSampleCompanyDayOff })).toBe(
+      "2026-12-23",
+    );
   });
 
   it("dla osoby bez grafiku zwraca null, a dla części etatu cofa się do jej dnia pracy", () => {
@@ -156,39 +204,64 @@ describe("poprzedni dzień pracy i obsługa nieobecności", () => {
 });
 
 describe("progi zapomnianego stopera", () => {
-  it("dodaje 120 minut do grafiku w dzień pracy i używa 600 minut w dzień wolny, święto albo bez grafiku", () => {
+  it("dodaje 120 minut do grafiku w dzień pracy i używa 600 minut w dzień wolny, dzień wolny firmy albo bez grafiku", () => {
     expect(getForgottenTimerThresholdMinutes(FULL_TIME_SCHEDULE, "2026-11-20")).toBe(600); // 480 + 120
     expect(getForgottenTimerThresholdMinutes(PART_TIME_MON_WED, "2026-11-18")).toBe(360); // 240 + 120
     expect(getForgottenTimerThresholdMinutes(FULL_TIME_SCHEDULE, "2026-11-21")).toBe(600); // sobota (wolny)
     expect(getForgottenTimerThresholdMinutes(PART_TIME_MON_WED, "2026-11-19")).toBe(600); // czwartek (wolny dla Jana)
-    expect(getForgottenTimerThresholdMinutes(FULL_TIME_SCHEDULE, "2026-11-11")).toBe(600); // święto
+    expect(
+      getForgottenTimerThresholdMinutes(PART_TIME_MON_WED, "2026-11-11", { isCompanyDayOff: isSampleCompanyDayOff }),
+    ).toBe(600); // święto z kalendarza Core
+    expect(
+      getForgottenTimerThresholdMinutes(PART_TIME_MON_WED, "2026-08-12", {
+        isCompanyDayOff: (d) => d === "2026-08-12",
+      }),
+    ).toBe(600); // dzień wolny firmy
     expect(getForgottenTimerThresholdMinutes(null, "2026-11-20")).toBe(600); // brak grafiku
-    expect(getForgottenTimerThresholdMinutes(PART_TIME_MON_WED, "2026-11-18", (d) => d === "2026-11-18")).toBe(600); // urlop
+    expect(
+      getForgottenTimerThresholdMinutes(PART_TIME_MON_WED, "2026-11-18", { isAbsent: (d) => d === "2026-11-18" }),
+    ).toBe(600); // urlop
   });
 });
 
 describe("sumy tygodnia ISO, ostatni dzień pracy i zaokrąglanie do 15 minut", () => {
-  it("odejmuje święta z planu tygodnia i wyznacza ostatni dzień pracy tygodnia", () => {
+  it("odejmuje dni wolne z kalendarza firmy z planu tygodnia i wyznacza ostatni dzień pracy tygodnia", () => {
     // Zwykły tydzień 2026-11-16..22: pełny etat 5 * 480 = 2400 min, ostatni dzień: piątek 2026-11-20
-    expect(getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-11-20")).toMatchObject({
+    expect(
+      getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-11-20", { isCompanyDayOff: isSampleCompanyDayOff }),
+    ).toMatchObject({
       scheduledMinutes: 2400,
       lastWorkingDay: "2026-11-20",
     });
 
     // Tydzień ze świętem 11.11 (środa): 4 * 480 = 1920 min, ostatni dzień: piątek 2026-11-13
-    expect(getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-11-13")).toMatchObject({
+    expect(
+      getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-11-13", { isCompanyDayOff: isSampleCompanyDayOff }),
+    ).toMatchObject({
       scheduledMinutes: 1920,
       lastWorkingDay: "2026-11-13",
     });
 
     // Tydzień z 1.05 w piątek (2026-04-27..05-03): ostatni dzień pracy to czwartek 2026-04-30
-    expect(getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-04-30")).toMatchObject({
+    expect(
+      getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-04-30", { isCompanyDayOff: isSampleCompanyDayOff }),
+    ).toMatchObject({
       scheduledMinutes: 1920,
       lastWorkingDay: "2026-04-30",
     });
 
+    // Tydzień z dniem wolnym firmy 14.08 w piątek (2026-08-10..16): 4 * 480 = 1920 min, ostatni dzień: czwartek 13.08
+    expect(
+      getWeeklyScheduleSummary(FULL_TIME_SCHEDULE, "2026-08-13", { isCompanyDayOff: isSampleCompanyDayOff }),
+    ).toMatchObject({
+      scheduledMinutes: 1920,
+      lastWorkingDay: "2026-08-13",
+    });
+
     // Jan (pn-śr 4 h): ostatni dzień pracy to środa 2026-11-18, plan 720 min
-    expect(getWeeklyScheduleSummary(PART_TIME_MON_WED, "2026-11-18")).toMatchObject({
+    expect(
+      getWeeklyScheduleSummary(PART_TIME_MON_WED, "2026-11-18", { isCompanyDayOff: isSampleCompanyDayOff }),
+    ).toMatchObject({
       scheduledMinutes: 720,
       lastWorkingDay: "2026-11-18",
     });

@@ -22,6 +22,7 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as teamCurrentRoute from "@/app/api/v1/team/current/route";
 import * as teamEntriesRoute from "@/app/api/v1/team/entries/route";
+import { invalidateCompanyCalendarCache } from "@/server/company-calendar";
 import { resetMachineCoreTokenCache, setCoreRetryForTests } from "@/server/core";
 import {
   CORE_DIRECTORY_READ_SCOPE,
@@ -249,6 +250,7 @@ beforeEach(async () => {
   process.env.TIMOTIME_APP_URL = APP_URL;
   delete process.env.TIMOTIME_CORE_JWKS;
   invalidatePermissionCache();
+  invalidateCompanyCalendarCache();
   resetMachineCoreTokenCache();
   resetTrackedReminderOrganizationsForTests();
   setCoreRetryForTests(FAST_RETRY);
@@ -269,6 +271,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   setCoreRetryForTests();
   invalidatePermissionCache();
+  invalidateCompanyCalendarCache();
   resetMachineCoreTokenCache();
   resetTrackedReminderOrganizationsForTests();
 });

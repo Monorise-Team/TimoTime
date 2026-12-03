@@ -3,6 +3,7 @@ import { CoreApiError, paginate, type CoreClient } from "@monorise-team/sdk";
 import { TIMOTIME_PERMISSIONS } from "@timotime/contracts";
 import { withTeamScope, type PrismaClient } from "@timotime/db";
 import { createDbAbsenceProvider } from "./absences";
+import { getCompanyCalendarCache, type CompanyCalendarCache } from "./company-calendar";
 import { config } from "./config";
 import { getMachineCoreClient } from "./core";
 import { CoreMachineTokenError } from "./core-machine";
@@ -12,7 +13,9 @@ import { getTrackedReminderOrganizations } from "./reminder-orgs";
 import {
   computeOrganizationQueryWindow,
   evaluateEmployeeReminders,
+  getZonedDateTimeParts,
   isValidIanaTimeZone,
+  parseLocalDate,
   type LocalDateString,
   type ReminderEmployee,
   type ReminderTimeEntry,
@@ -60,7 +63,10 @@ export const NOOP_ABSENCE_PROVIDER: AbsenceProvider = {
 
 export type RemindersCoreClient = Pick<
   CoreClient,
-  "getProductDirectoryOrganization" | "listProductDirectoryEmployees" | "sendNotification"
+  | "getProductDirectoryCalendar"
+  | "getProductDirectoryOrganization"
+  | "listProductDirectoryEmployees"
+  | "sendNotification"
 >;
 
 /** Minimalny interfejs bazy danych potrzebny do wykrywania firm w `auth.sessions`. */
@@ -97,6 +103,8 @@ export interface CreateRemindersRunnerOptions {
   readonly notificationTimeoutMs?: number;
   readonly appUrl?: string;
   readonly absenceProvider?: AbsenceProvider;
+  /** Pamięć podręczna kalendarza dni wolnych firmy (domyślnie współdzielona instancja procesu). */
+  readonly calendarCache?: CompanyCalendarCache;
   /** Jawna lista firm do sprawdzenia (nadpisuje domyślne odkrywanie; przydatne w testach). */
   readonly organizationIds?: readonly string[];
   /** Własna funkcja zwracająca listę firm do sprawdzenia. */
@@ -184,6 +192,25 @@ export async function loadOrganizationTimeEntriesForReminders(
   );
 }
 
+function collectCalendarYearsForRun(
+  window: { readonly fromDate: LocalDateString; readonly toDate: LocalDateString },
+  entries: readonly ReminderTimeEntry[],
+  timeZone: string,
+): number[] {
+  const years = new Set<number>();
+  const fromYear = parseLocalDate(window.fromDate).year;
+  const toYear = parseLocalDate(window.toDate).year;
+  for (let year = fromYear; year <= toYear; year += 1) {
+    years.add(year);
+  }
+  for (const entry of entries) {
+    if (entry.kind === "WORK" && entry.endedAt === null) {
+      years.add(getZonedDateTimeParts(entry.startedAt, timeZone).year);
+    }
+  }
+  return [...years].sort((a, b) => a - b);
+}
+
 /**
  * Tworzy wykonawcę zadania przypomnień o czasie pracy:
  * - buforuje katalog firmy i pracowników (1 odczyt na firmę w oknie `directoryCacheTtlMs`),
@@ -203,6 +230,7 @@ export function createRemindersRunner(options: CreateRemindersRunnerOptions = {}
     });
 
   const directoryCache = new Map<string, CachedDirectoryEntry>();
+  const calendarCache = options.calendarCache ?? getCompanyCalendarCache();
   const acceptedKeys = new Map<string, number>(); // idempotencyKey -> expiresAtMs
   let inFlight: Promise<RemindersRunSummary> | null = null;
 
@@ -386,6 +414,16 @@ export function createRemindersRunner(options: CreateRemindersRunnerOptions = {}
           }),
         ]);
 
+        const requiredCalendarYears = collectCalendarYearsForRun(window, entries, directory.timeZone);
+        const companyDaysOff = await calendarCache.getDayOffDatesForYears({
+          organizationId,
+          years: requiredCalendarYears,
+          core,
+          nowMs,
+        });
+        const isCompanyDayOff =
+          companyDaysOff.size > 0 ? (date: LocalDateString) => companyDaysOff.has(date) : undefined;
+
         const entriesByEmployee = new Map<string, ReminderTimeEntry[]>();
         for (const entry of entries) {
           const list = entriesByEmployee.get(entry.employeeId);
@@ -406,6 +444,7 @@ export function createRemindersRunner(options: CreateRemindersRunnerOptions = {}
             entries: entriesByEmployee.get(employee.id) ?? [],
             now,
             timeZone: directory.timeZone,
+            ...(isCompanyDayOff ? { isCompanyDayOff } : {}),
             ...(isAbsent ? { isAbsent } : {}),
           });
 
@@ -516,6 +555,7 @@ export function createRemindersRunner(options: CreateRemindersRunnerOptions = {}
 
   function clearCache(): void {
     directoryCache.clear();
+    calendarCache.invalidate();
     acceptedKeys.clear();
   }
 

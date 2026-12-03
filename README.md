@@ -70,6 +70,7 @@ Oba klienty Core API (`createUserCoreClient` i `getMachineCoreClient` w `apps/we
 Serwer TimoTime pobiera numerowany kanał HTTP produktu (`GET /core/v1/products/timotime/events`) przez `@monorise-team/sdk` (token maszynowy z zakresem `core:events.read`) i przetwarza zdarzenia katalogów `coreEvents` oraz `hirahrEvents` przez `@monorise-team/events`:
 
 - po odebraniu `organization.permissions.changed` natychmiast czyści pamięć podręczną uprawnień dla wskazanej firmy i konta,
+- po odebraniu `organization.calendar.updated` (ADR-0107) natychmiast czyści pamięć podręczną kalendarza dni wolnych firmy dla wskazanej firmy i roku,
 - po odebraniu `hirahr.absence.approved` i `hirahr.absence.cancelled` (integracja K-05, ADR-0105) zapisuje lub usuwa zatwierdzone nieobecności pracownika w `employee_absences` (wyłącznie identyfikator pracownika z Core oraz zakres dat `YYYY-MM-DD`, bez rodzaju nieobecności). Kolejność wersji pilnuje tabela `event_resource_versions` po `resourceId` łącznie dla obu typów zdarzeń, więc spóźnione starsze `approved` nigdy nie odtworzy odwołanej nieobecności,
 - nieznane typy zdarzeń są bezpiecznie ignorowane i przesuwają kursor,
 - interwał odpytywania ustawia zmienna `TIMOTIME_EVENT_FEED_INTERVAL_MS` w milisekundach (domyślnie `5000` przy `NODE_ENV=development`, w pozostałych środowiskach `0`, czyli wyłączone; `0` albo niepoprawna wartość również wyłącza odpytywanie),
@@ -79,11 +80,11 @@ Serwer TimoTime pobiera numerowany kanał HTTP produktu (`GET /core/v1/products/
 
 ### Przypomnienia e-mail o czasie pracy
 
-Serwer TimoTime uruchamia przy starcie (`apps/web/src/instrumentation.ts`) cykliczne zadanie przypomnień wysyłanych przez moduł powiadomień MonoriseCore (`timotime.reminders`, ADR-0048) na podstawie strefy czasowej firmy i efektywnego grafiku pracy z Core Directory (`GET /core/v1/products/timotime/directory/organization` i `.../employees`). MonoriseCore samodzielnie sprawdza aktywny dostęp pracownika oraz jego ustawienia powiadomień, a deterministyczny nagłówek `Idempotency-Key` pilnuje, aby każde przypomnienie wyszło najwyżej raz.
+Serwer TimoTime uruchamia przy starcie (`apps/web/src/instrumentation.ts`) cykliczne zadanie przypomnień wysyłanych przez moduł powiadomień MonoriseCore (`timotime.reminders`, ADR-0048) na podstawie strefy czasowej firmy, efektywnego grafiku pracy i kalendarza dni wolnych firmy z Core Directory (`GET /core/v1/products/timotime/directory/organization`, `.../employees` i `.../calendar`, ADR-0107). MonoriseCore samodzielnie sprawdza aktywny dostęp pracownika oraz jego ustawienia powiadomień, a deterministyczny nagłówek `Idempotency-Key` pilnuje, aby każde przypomnienie wyszło najwyżej raz. Jeśli kalendarz firmy nie jest osiągalny w Core, TimoTime nie wysyła w tym cyklu przypomnień dla tej firmy.
 
-- **Brak godzin:** od 09:00 czasu lokalnego firmy w dzień pracy pracownika, gdy poprzedni dzień pracy (z pominięciem dni wolnych, nieobecności z HiraHR i polskich świąt ustawowych, w tym 24.12 oraz świąt ruchomych zależnych od Wielkanocy; maksymalnie 14 dni wstecz) nie ma żadnego wpisu `WORK`.
-- **Zapomniany stoper:** otwarty wpis `WORK` trwający dłużej niż plan dnia startu + 120 minut (albo 600 minut przy braku grafiku lub w dzień wolny/święto/nieobecność).
-- **Podsumowanie tygodnia:** od 15:00 czasu lokalnego w ostatni dzień pracy tygodnia ISO, gdy czas wpisów `WORK` (łącznie z trwającym stoperem) jest poniżej planu tygodnia pomniejszonego o święta i nieobecności z HiraHR; treść wskazuje brakujący czas zaokrąglony do 15 minut.
+- **Brak godzin:** od 09:00 czasu lokalnego firmy w dzień pracy pracownika, gdy poprzedni dzień pracy (z pominięciem dni wolnych z grafiku, nieobecności z HiraHR oraz dni wolnych z kalendarza Core: świąt ustawowych i dni wolnych firmy; maksymalnie 14 dni wstecz) nie ma żadnego wpisu `WORK`.
+- **Zapomniany stoper:** otwarty wpis `WORK` trwający dłużej niż plan dnia startu + 120 minut (albo 600 minut przy braku grafiku lub w dzień wolny, dzień z kalendarza Core albo nieobecność).
+- **Podsumowanie tygodnia:** od 15:00 czasu lokalnego w ostatni dzień pracy tygodnia ISO, gdy czas wpisów `WORK` (łącznie z trwającym stoperem) jest poniżej planu tygodnia pomniejszonego o dni wolne z kalendarza Core i nieobecności z HiraHR; treść wskazuje brakujący czas zaokrąglony do 15 minut.
 - **Konfiguracja:** interwał ustawia `TIMOTIME_REMINDERS_INTERVAL_MS` w milisekundach (domyślnie `300000`, czyli co 5 minut; `0` wyłącza zadanie; przykładowe zmienne w [`.env.example`](.env.example), szczegóły techniczne w [`docs/agents/reminders.md`](docs/agents/reminders.md)).
 
 ### Czego potrzebuje osoba, aby korzystać z TimoTime
