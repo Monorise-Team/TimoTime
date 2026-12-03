@@ -72,9 +72,9 @@ describe("klient API TimoTime", () => {
     const seenCurrent: { url?: string; init?: RequestInit } = {};
     const currentClient = createClient({
       baseUrl: "https://time.monorise.studio",
-      fetch: fakeFetch(200, { data: { entries: [] }, meta: {}, error: null }, seenCurrent),
+      fetch: fakeFetch(200, { data: { entries: [], absences: [] }, meta: {}, error: null }, seenCurrent),
     });
-    expect(await currentClient.team.current()).toEqual({ entries: [] });
+    expect(await currentClient.team.current()).toEqual({ entries: [], absences: [] });
     expect(seenCurrent.url).toBe("https://time.monorise.studio/api/v1/team/current");
 
     const seenEntries: { url?: string; init?: RequestInit } = {};
@@ -83,14 +83,21 @@ describe("klient API TimoTime", () => {
       fetch: fakeFetch(
         200,
         {
-          data: { entries: [], from: "2026-11-24T00:00:00.000Z", to: "2026-11-24T23:59:59.999Z" },
+          data: {
+            entries: [],
+            absences: [],
+            from: "2026-11-24T00:00:00.000Z",
+            to: "2026-11-24T23:59:59.999Z",
+          },
           meta: {},
           error: null,
         },
         seenEntries,
       ),
     });
-    expect((await entriesClient.team.entries({ from: "2026-11-24", to: "2026-11-24" })).entries).toEqual([]);
+    const list = await entriesClient.team.entries({ from: "2026-11-24", to: "2026-11-24" });
+    expect(list.entries).toEqual([]);
+    expect(list.absences).toEqual([]);
     expect(seenEntries.url).toBe("https://time.monorise.studio/api/v1/team/entries?from=2026-11-24&to=2026-11-24");
   });
 });

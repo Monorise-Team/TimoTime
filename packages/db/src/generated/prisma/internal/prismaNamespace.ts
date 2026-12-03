@@ -400,7 +400,9 @@ export const ModelName = {
   Session: 'Session',
   TimeEntry: 'TimeEntry',
   EventFeedCursor: 'EventFeedCursor',
-  ProcessedEvent: 'ProcessedEvent'
+  ProcessedEvent: 'ProcessedEvent',
+  EventResourceVersion: 'EventResourceVersion',
+  EmployeeAbsence: 'EmployeeAbsence'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -416,7 +418,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "session" | "timeEntry" | "eventFeedCursor" | "processedEvent"
+    modelProps: "session" | "timeEntry" | "eventFeedCursor" | "processedEvent" | "eventResourceVersion" | "employeeAbsence"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -716,6 +718,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    EventResourceVersion: {
+      payload: Prisma.$EventResourceVersionPayload<ExtArgs>
+      fields: Prisma.EventResourceVersionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EventResourceVersionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EventResourceVersionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>
+        }
+        findFirst: {
+          args: Prisma.EventResourceVersionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EventResourceVersionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>
+        }
+        findMany: {
+          args: Prisma.EventResourceVersionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>[]
+        }
+        create: {
+          args: Prisma.EventResourceVersionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>
+        }
+        createMany: {
+          args: Prisma.EventResourceVersionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EventResourceVersionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>[]
+        }
+        delete: {
+          args: Prisma.EventResourceVersionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>
+        }
+        update: {
+          args: Prisma.EventResourceVersionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>
+        }
+        deleteMany: {
+          args: Prisma.EventResourceVersionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EventResourceVersionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EventResourceVersionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>[]
+        }
+        upsert: {
+          args: Prisma.EventResourceVersionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EventResourceVersionPayload>
+        }
+        aggregate: {
+          args: Prisma.EventResourceVersionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEventResourceVersion>
+        }
+        groupBy: {
+          args: Prisma.EventResourceVersionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EventResourceVersionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EventResourceVersionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EventResourceVersionCountAggregateOutputType> | number
+        }
+      }
+    }
+    EmployeeAbsence: {
+      payload: Prisma.$EmployeeAbsencePayload<ExtArgs>
+      fields: Prisma.EmployeeAbsenceFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EmployeeAbsenceFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EmployeeAbsenceFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>
+        }
+        findFirst: {
+          args: Prisma.EmployeeAbsenceFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EmployeeAbsenceFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>
+        }
+        findMany: {
+          args: Prisma.EmployeeAbsenceFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>[]
+        }
+        create: {
+          args: Prisma.EmployeeAbsenceCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>
+        }
+        createMany: {
+          args: Prisma.EmployeeAbsenceCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EmployeeAbsenceCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>[]
+        }
+        delete: {
+          args: Prisma.EmployeeAbsenceDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>
+        }
+        update: {
+          args: Prisma.EmployeeAbsenceUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>
+        }
+        deleteMany: {
+          args: Prisma.EmployeeAbsenceDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EmployeeAbsenceUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EmployeeAbsenceUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>[]
+        }
+        upsert: {
+          args: Prisma.EmployeeAbsenceUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmployeeAbsencePayload>
+        }
+        aggregate: {
+          args: Prisma.EmployeeAbsenceAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEmployeeAbsence>
+        }
+        groupBy: {
+          args: Prisma.EmployeeAbsenceGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmployeeAbsenceGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EmployeeAbsenceCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmployeeAbsenceCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -802,6 +952,31 @@ export const ProcessedEventScalarFieldEnum = {
 export type ProcessedEventScalarFieldEnum = (typeof ProcessedEventScalarFieldEnum)[keyof typeof ProcessedEventScalarFieldEnum]
 
 
+export const EventResourceVersionScalarFieldEnum = {
+  consumer: 'consumer',
+  resourceType: 'resourceType',
+  resourceId: 'resourceId',
+  resourceVersion: 'resourceVersion',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EventResourceVersionScalarFieldEnum = (typeof EventResourceVersionScalarFieldEnum)[keyof typeof EventResourceVersionScalarFieldEnum]
+
+
+export const EmployeeAbsenceScalarFieldEnum = {
+  organizationId: 'organizationId',
+  resourceId: 'resourceId',
+  employeeId: 'employeeId',
+  startDate: 'startDate',
+  endDate: 'endDate',
+  resourceVersion: 'resourceVersion',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EmployeeAbsenceScalarFieldEnum = (typeof EmployeeAbsenceScalarFieldEnum)[keyof typeof EmployeeAbsenceScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -885,6 +1060,20 @@ export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'In
  * Reference to a field of type 'Int[]'
  */
 export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Float'
+ */
+export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
+    
+
+
+/**
+ * Reference to a field of type 'Float[]'
+ */
+export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float[]'>
     
 
 /**
@@ -1042,6 +1231,8 @@ export type GlobalOmitConfig = {
   timeEntry?: Prisma.TimeEntryOmit
   eventFeedCursor?: Prisma.EventFeedCursorOmit
   processedEvent?: Prisma.ProcessedEventOmit
+  eventResourceVersion?: Prisma.EventResourceVersionOmit
+  employeeAbsence?: Prisma.EmployeeAbsenceOmit
 }
 
 /* Types for Logging */

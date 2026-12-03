@@ -144,8 +144,8 @@
           "Team"
         ],
         "operationId": "getTeamCurrentEntries",
-        "summary": "Kto z zespołu aktualnie pracuje",
-        "description": "Bieżący stan otwartych wpisów pracowników objętych zakresem uprawnienia `timotime.entries.read` (`ORGANIZATION` albo poddrzewo jednostek `UNIT`; zapytanie nie jest stronicowane kursorowo). Dane pracownika pochodzą z Core Directory, a baza wymusza separację firmy przez RLS (`withTeamScope`).",
+        "summary": "Kto z zespołu aktualnie pracuje i kto jest dzisiaj nieobecny",
+        "description": "Bieżący stan otwartych wpisów oraz dzisiejszych zatwierdzonych nieobecności (z HiraHR, bez rodzaju nieobecności) pracowników objętych zakresem uprawnienia `timotime.entries.read` (`ORGANIZATION` albo poddrzewo jednostek `UNIT`; zapytanie nie jest stronicowane kursorowo). Dane pracownika pochodzą z Core Directory, a baza wymusza separację firmy przez RLS (`withTeamScope`).",
         "security": [
           {
             "bearerAuth": []
@@ -156,7 +156,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Lista aktualnie otwartych wpisów pracowników w zakresie kierownika.",
+            "description": "Lista aktualnie otwartych wpisów oraz dzisiejszych nieobecności pracowników w zakresie kierownika.",
             "content": {
               "application/json": {
                 "schema": {
@@ -214,8 +214,8 @@
           "Team"
         ],
         "operationId": "listTeamTimeEntries",
-        "summary": "Wpisy czasu pracy zespołu w przedziale dat",
-        "description": "Zapytanie zakresowe (bez stronicowania kursorowego): zwraca wpisy czasu pracy pracowników z zakresu uprawnienia `timotime.entries.read` nakładające się na przedział [from, to] (maksymalnie 31 dni, domyślnie dzisiejszy dzień w UTC), łącznie ze zmianami nocnymi i wpisami otwartymi. Wymaga dostępu do produktu `timotime` i uprawnienia `timotime.entries.read`.",
+        "summary": "Wpisy czasu pracy i nieobecności zespołu w przedziale dat",
+        "description": "Zapytanie zakresowe (bez stronicowania kursorowego): zwraca wpisy czasu pracy oraz zatwierdzone nieobecności (z HiraHR, bez rodzaju nieobecności) pracowników z zakresu uprawnienia `timotime.entries.read` nakładające się na przedział [from, to] (maksymalnie 31 dni, domyślnie dzisiejszy dzień w UTC), łącznie ze zmianami nocnymi i wpisami otwartymi. Wymaga dostępu do produktu `timotime` i uprawnienia `timotime.entries.read`.",
         "security": [
           {
             "bearerAuth": []
@@ -248,7 +248,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Wpisy czasu pracy zespołu oraz wyliczone granice przedziału [from, to].",
+            "description": "Wpisy czasu pracy, nieobecności zespołu oraz wyliczone granice przedziału [from, to].",
             "content": {
               "application/json": {
                 "schema": {
@@ -979,6 +979,37 @@
           }
         }
       },
+      "TeamAbsence": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "employeeId": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/TeamEmployee"
+          }
+        },
+        "required": [
+          "id",
+          "employeeId",
+          "startDate",
+          "endDate",
+          "employee"
+        ]
+      },
       "TeamCurrentList": {
         "type": "object",
         "properties": {
@@ -987,10 +1018,17 @@
             "items": {
               "$ref": "#/components/schemas/TeamTimeEntry"
             }
+          },
+          "absences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAbsence"
+            }
           }
         },
         "required": [
-          "entries"
+          "entries",
+          "absences"
         ]
       },
       "TeamCurrentListResponse": {
@@ -1040,6 +1078,12 @@
               "$ref": "#/components/schemas/TeamTimeEntry"
             }
           },
+          "absences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAbsence"
+            }
+          },
           "from": {
             "type": "string"
           },
@@ -1049,6 +1093,7 @@
         },
         "required": [
           "entries",
+          "absences",
           "from",
           "to"
         ]

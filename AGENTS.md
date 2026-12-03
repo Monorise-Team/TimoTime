@@ -77,12 +77,12 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie (ADR-0095). Logowa
 | `apps/mobile`        | Expo (iOS, Android); własne ekrany, tokeny z `@monorise-team/tokens`, tokeny w `expo-secure-store`                                         |
 | `packages/contracts` | schematy zod, typy API, manifest uprawnień (`definePermissions`) i gotowe role (`TIMOTIME_ROLE_TEMPLATES`)                                 |
 | `packages/client`    | typowany klient API (ciasteczko w przeglądarce, token na telefonie) i `createAppSession`                                                   |
-| `packages/db`        | baza `timo_time`: schemat Prisma, migracje z RLS i indeksem jednego otwartego wpisu, `withUser` i `withTeamScope`                          |
+| `packages/db`        | baza `timo_time`: schemat Prisma, migracje z RLS i indeksem jednego otwartego wpisu, `withUser`, `withTeamScope` i `withEventSync`         |
 
 ## Zasady kodu
 
 1. **Osoba, pracownik i firma tylko z tokenu albo sesji** (`requireUser` w `apps/web/src/server/auth.ts`), nigdy z treści żądania ani adresu (ADR-0037). TimoTime nie ma własnych kont.
-2. **Dane osób i firm tylko przez `withUser` i `withTeamScope`** z `@timotime/db`: `withUser` ustawia `app.organization_id` i `app.account_id` (własne wpisy, odczyt i zapis), a `withTeamScope` dodaje zakres odczytu zespołu (`app.team_scope` / `app.team_employee_ids`, tylko `SELECT`; zapisy nadal wyłącznie dla właściciela). Każda nowa tabela z danymi osób albo firm dostaje w migracji RLS (`ENABLE` + `FORCE`) i test izolacji.
+2. **Dane osób i firm tylko przez `withUser`, `withTeamScope` i `withEventSync`** z `@timotime/db`: `withUser` ustawia `app.organization_id` i `app.account_id` (własne wpisy, odczyt i zapis), `withTeamScope` dodaje zakres odczytu zespołu (`app.team_scope` / `app.team_employee_ids`, tylko `SELECT` dla `time_entries` i `employee_absences`), a `withEventSync` / `applyEventSyncScope` służy wyłącznie odbiorcy zdarzeń do zapisu i usuwania nieobecności z HiraHR (`app.event_sync = 'on'`) w obrębie jednej firmy. Każda nowa tabela z danymi osób albo firm dostaje w migracji RLS (`ENABLE` + `FORCE`) i test izolacji.
 3. **API** w formacie `{ data, meta, error }` ze stałymi kodami błędów (`packages/contracts`, w tym `PRODUCT_ACCESS_REQUIRED` dla braku dostępu do produktu i `PERMISSION_DENIED` dla braku uprawnienia); każda trasa przez `route()` z `apps/web/src/server/api.ts` i opisana w katalogu `apps/web/src/server/routes.ts` (`openapi/timotime-api.json` generowany przez `pnpm openapi`, weryfikowany w `pnpm openapi:check`).
 4. **Komunikacja z MonoriseCore tylko przez `@monorise-team/sdk`** (`apps/web/src/server/core.ts`, w tym klient maszynowy z tokenem z `apps/web/src/server/core-machine.ts`), bez ręcznego `fetch` do Core API (wyjątek: rejestracja uprawnień i ról w `apps/web/src/server/core-registration.ts`). W testach używaj `createFakeCore`, `defineProductContractTests` i `checkTenantIsolation` z `@monorise-team/testing`.
 5. **Uprawnienia i gotowe role deklarowane w kodzie** w `packages/contracts/src/permissions.ts` (`definePermissions("timotime", ...)` i `TIMOTIME_ROLE_TEMPLATES`), rejestrowane w Core przez `pnpm permissions:register`. Sprawdzanie wyłącznie w `apps/web/src/server/permissions.ts` przez `createPermissionCache`, `can()` i `scopeOf()` z `@monorise-team/permissions` na migawce z Core (`authz_rev` z tokenu).
@@ -95,6 +95,7 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie (ADR-0095). Logowa
 - `pnpm check` wymaga uruchomionej lokalnej bazy PostgreSQL (`pnpm db:up && pnpm db:migrate`).
 - Zmiany w logowaniu, uprawnieniach i strukturze bazy scalane są dopiero po zgodzie właściciela projektu.
 - Token maszynowy serwera (`timotime-web`, `apps/web/src/server/core-machine.ts`) korzysta z zakresów `core:permissions.read core:directory.read core:events.read core:notifications.send`.
+- Odbiorca kanału zdarzeń Core (`apps/web/src/server/event-feed.ts`) obsługuje `organization.permissions.changed` oraz `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105) z tombstonem wersji w `event_resource_versions`; TimoTime nie przechowuje ani nie pokazuje rodzaju nieobecności (tylko „Nieobecność”).
 - Zadanie w tle wysyłające przypomnienia e-mail (`timotime.reminders`, `TIMOTIME_REMINDERS_INTERVAL_MS`, domyślnie co 5 min) startuje w `apps/web/src/instrumentation.ts`; szczegóły w [docs/agents/reminders.md](docs/agents/reminders.md).
 
 ## Polecenia

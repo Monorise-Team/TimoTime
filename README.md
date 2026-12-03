@@ -2,13 +2,13 @@
 
 Ewidencja czasu pracy Monorise w przeglądarce i na telefonie: start i stop pracy, przerwy, praca zdalna i wyjścia służbowe. Logowanie tylko kontem Monorise przez MonoriseCore (`@monorise-team/auth`), baza PostgreSQL z Prismą i RLS (ADR-0095, ADR-0096).
 
-| Część                                      | Co                                                                                                             | Adres                                               |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| [`apps/web`](apps/web)                     | Next.js: strona produktu i API `/api/v1`, a pod drugim adresem aplikacja w przeglądarce                        | `time.monorise.studio`, `timo-time.monorise.studio` |
-| [`apps/mobile`](apps/mobile)               | Expo (iOS, Android)                                                                                            | iOS, Android                                        |
-| [`packages/contracts`](packages/contracts) | typy i schematy API, manifest uprawnień (`definePermissions`) i gotowe role produktu                           |                                                     |
-| [`packages/client`](packages/client)       | typowany klient API dla przeglądarki i telefonu oraz zarządzanie sesją aplikacji mobilnej                      |                                                     |
-| [`packages/db`](packages/db)               | baza `timo_time`: schemat Prisma, migracje z RLS, indeks jednego otwartego wpisu, `withUser` i `withTeamScope` |                                                     |
+| Część                                      | Co                                                                                                                              | Adres                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| [`apps/web`](apps/web)                     | Next.js: strona produktu i API `/api/v1`, a pod drugim adresem aplikacja w przeglądarce                                         | `time.monorise.studio`, `timo-time.monorise.studio` |
+| [`apps/mobile`](apps/mobile)               | Expo (iOS, Android)                                                                                                             | iOS, Android                                        |
+| [`packages/contracts`](packages/contracts) | typy i schematy API, manifest uprawnień (`definePermissions`) i gotowe role produktu                                            |                                                     |
+| [`packages/client`](packages/client)       | typowany klient API dla przeglądarki i telefonu oraz zarządzanie sesją aplikacji mobilnej                                       |                                                     |
+| [`packages/db`](packages/db)               | baza `timo_time`: schemat Prisma, migracje z RLS, indeks jednego otwartego wpisu, `withUser`, `withTeamScope` i `withEventSync` |                                                     |
 
 ## Uruchomienie lokalne
 
@@ -47,7 +47,7 @@ Logowanie na telefonie: przycisk „Zaloguj się kontem Monorise” otwiera ekra
 
 ### Baza danych
 
-PostgreSQL z Prismą (ADR-0096), lokalnie w Dockerze na porcie 5435. Serwer łączy się rolą `timo_time_app`, którą zawsze obowiązuje RLS: własne wpisy czasu pracy widzi i zmienia tylko ich właściciel w swojej firmie (`withUser`, polityka `owner_isolation`, ADR-0037), a widok kierownika rozszerza wyłącznie odczyt (`SELECT`) do pracowników w zakresie uprawnień kierownika tej samej firmy (`withTeamScope`, polityka `team_read_isolation`). Zapisy pozostają wyłącznie dla właściciela. Częściowy indeks unikalny na `ended_at IS NULL` gwarantuje w bazie najwyżej jeden otwarty wpis na osobę.
+PostgreSQL z Prismą (ADR-0096), lokalnie w Dockerze na porcie 5435. Serwer łączy się rolą `timo_time_app`, którą zawsze obowiązuje RLS: własne wpisy czasu pracy widzi i zmienia tylko ich właściciel w swojej firmie (`withUser`, polityka `owner_isolation`, ADR-0037), a widok kierownika rozszerza wyłącznie odczyt (`SELECT`) do pracowników w zakresie uprawnień kierownika tej samej firmy (`withTeamScope`, polityki `team_read_isolation` na `time_entries` oraz `absences_team_read_isolation` na `employee_absences`). Zapisy wpisów pozostają wyłącznie dla właściciela, a zapisy nieobecności w `employee_absences` są dopuszczone tylko w transakcji synchronizacji zdarzeń (`withEventSync` / `applyEventSyncScope`, polityka `absences_event_sync_isolation`). Częściowy indeks unikalny na `ended_at IS NULL` gwarantuje w bazie najwyżej jeden otwarty wpis na osobę.
 
 Zmiana schematu: edytuj `packages/db/prisma/schema.prisma`, wygeneruj migrację w `packages/db` (`pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`) do nowego katalogu w `packages/db/prisma/migrations/` i dodaj polityki RLS dla nowych tabel z danymi osób lub firm.
 
@@ -65,23 +65,25 @@ Migawki trzyma jedna pamięć podręczna `createPermissionCache` z `@monorise-te
 
 Oba klienty Core API (`createUserCoreClient` i `getMachineCoreClient` w `apps/web/src/server/core.ts`) ponawiają żądania przy krótkich błędach sieci oraz odpowiedziach `429`, `502`, `503` i `504` (domyślnie do 3 prób z odstępem 200 ms do 2000 ms i z uwzględnieniem nagłówka `Retry-After`). Przy dłuższej awarii MonoriseCore sprawdzanie uprawnień nie podaje przestarzałej migawki z pamięci podręcznej, lecz bezpiecznie odmawia dostępu błędem `503` („MonoriseCore jest chwilowo niedostępny”).
 
-### Odświeżanie uprawnień po zdarzeniach z Core
+### Zdarzenia z kanału Core (uprawnienia i nieobecności z HiraHR, K-05)
 
-Gdy w MonoriseCore zmienią się uprawnienia lub dostęp osoby, Core zapisuje numerowane zdarzenie `organization.permissions.changed` w kanale HTTP produktu (`GET /core/v1/products/timotime/events`). Serwer TimoTime pobiera te zdarzenia przez `@monorise-team/sdk` (token maszynowy z zakresem `core:events.read`) i przetwarza je przez `@monorise-team/events`:
+Serwer TimoTime pobiera numerowany kanał HTTP produktu (`GET /core/v1/products/timotime/events`) przez `@monorise-team/sdk` (token maszynowy z zakresem `core:events.read`) i przetwarza zdarzenia katalogów `coreEvents` oraz `hirahrEvents` przez `@monorise-team/events`:
 
 - po odebraniu `organization.permissions.changed` natychmiast czyści pamięć podręczną uprawnień dla wskazanej firmy i konta,
+- po odebraniu `hirahr.absence.approved` i `hirahr.absence.cancelled` (integracja K-05, ADR-0105) zapisuje lub usuwa zatwierdzone nieobecności pracownika w `employee_absences` (wyłącznie identyfikator pracownika z Core oraz zakres dat `YYYY-MM-DD`, bez rodzaju nieobecności). Kolejność wersji pilnuje tabela `event_resource_versions` po `resourceId` łącznie dla obu typów zdarzeń, więc spóźnione starsze `approved` nigdy nie odtworzy odwołanej nieobecności,
+- nieznane typy zdarzeń są bezpiecznie ignorowane i przesuwają kursor,
 - interwał odpytywania ustawia zmienna `TIMOTIME_EVENT_FEED_INTERVAL_MS` w milisekundach (domyślnie `5000` przy `NODE_ENV=development`, w pozostałych środowiskach `0`, czyli wyłączone; `0` albo niepoprawna wartość również wyłącza odpytywanie),
 - przy starcie serwera Node.js odpytywanie uruchamia `apps/web/src/instrumentation.ts`,
-- stan kanału trzymają dwie tabele w schemacie `public` bez RLS (nie zawierają danych osób ani firm): `event_feed_cursors` (ostatni przetworzony numer `sequence` dla kanału `core`) oraz `processed_events` (deduplikacja przetworzonych zdarzeń).
+- stan kanału trzymają trzy tabele techniczne w schemacie `public` bez RLS (nie zawierają danych osób ani firm): `event_feed_cursors` (ostatni przetworzony numer `sequence` dla kanału `core`), `processed_events` (deduplikacja przetworzonych zdarzeń) oraz `event_resource_versions` (ostatnia zastosowana wersja zasobu / tombstone),
 - ograniczenie: pamięć uprawnień jest w pamięci procesu, a kursor i przetworzone zdarzenia są wspólne w bazie, więc przy kilku instancjach serwera zdarzenie wyczyści pamięć tylko w tej, która je pobrała (pozostałe odświeżą migawkę najpóźniej po 5 minutach albo od razu przy wyższym `authz_rev` w tokenie). Dziś TimoTime działa jako jeden proces; przed skalowaniem potrzebna jest wspólna pamięć podręczna albo kursor na instancję.
 
 ### Przypomnienia e-mail o czasie pracy
 
 Serwer TimoTime uruchamia przy starcie (`apps/web/src/instrumentation.ts`) cykliczne zadanie przypomnień wysyłanych przez moduł powiadomień MonoriseCore (`timotime.reminders`, ADR-0048) na podstawie strefy czasowej firmy i efektywnego grafiku pracy z Core Directory (`GET /core/v1/products/timotime/directory/organization` i `.../employees`). MonoriseCore samodzielnie sprawdza aktywny dostęp pracownika oraz jego ustawienia powiadomień, a deterministyczny nagłówek `Idempotency-Key` pilnuje, aby każde przypomnienie wyszło najwyżej raz.
 
-- **Brak godzin:** od 09:00 czasu lokalnego firmy w dzień pracy pracownika, gdy poprzedni dzień pracy (z pominięciem dni wolnych i polskich świąt ustawowych, w tym 24.12 oraz świąt ruchomych zależnych od Wielkanocy; maksymalnie 14 dni wstecz) nie ma żadnego wpisu `WORK`.
-- **Zapomniany stoper:** otwarty wpis `WORK` trwający dłużej niż plan dnia startu + 120 minut (albo 600 minut przy braku grafiku lub w dzień wolny/święto).
-- **Podsumowanie tygodnia:** od 15:00 czasu lokalnego w ostatni dzień pracy tygodnia ISO, gdy czas wpisów `WORK` (łącznie z trwającym stoperem) jest poniżej planu tygodnia pomniejszonego o święta; treść wskazuje brakujący czas zaokrąglony do 15 minut.
+- **Brak godzin:** od 09:00 czasu lokalnego firmy w dzień pracy pracownika, gdy poprzedni dzień pracy (z pominięciem dni wolnych, nieobecności z HiraHR i polskich świąt ustawowych, w tym 24.12 oraz świąt ruchomych zależnych od Wielkanocy; maksymalnie 14 dni wstecz) nie ma żadnego wpisu `WORK`.
+- **Zapomniany stoper:** otwarty wpis `WORK` trwający dłużej niż plan dnia startu + 120 minut (albo 600 minut przy braku grafiku lub w dzień wolny/święto/nieobecność).
+- **Podsumowanie tygodnia:** od 15:00 czasu lokalnego w ostatni dzień pracy tygodnia ISO, gdy czas wpisów `WORK` (łącznie z trwającym stoperem) jest poniżej planu tygodnia pomniejszonego o święta i nieobecności z HiraHR; treść wskazuje brakujący czas zaokrąglony do 15 minut.
 - **Konfiguracja:** interwał ustawia `TIMOTIME_REMINDERS_INTERVAL_MS` w milisekundach (domyślnie `300000`, czyli co 5 minut; `0` wyłącza zadanie; przykładowe zmienne w [`.env.example`](.env.example), szczegóły techniczne w [`docs/agents/reminders.md`](docs/agents/reminders.md)).
 
 ### Czego potrzebuje osoba, aby korzystać z TimoTime
@@ -107,13 +109,13 @@ Następnie w Core API (`http://localhost:3200/core/v1`, z tokenem Ownera firmy):
 
 ### Widok kierownika (Zespół)
 
-Osoby z uprawnieniem `timotime.entries.read` (np. Kierownik oddziału albo Owner) widzą w przeglądarce zakładkę „Zespół” obok rejestracji własnego czasu pracy. Trasy `GET /api/v1/team/current` (kto teraz pracuje) oraz `GET /api/v1/team/entries?from&to` (wpisy z przedziału do 31 dni, w tym nocne) wyliczają zakres przez `scopeOf(snapshot, "timotime.entries.read")`:
+Osoby z uprawnieniem `timotime.entries.read` (np. Kierownik oddziału albo Owner) widzą w przeglądarce zakładkę „Zespół” obok rejestracji własnego czasu pracy. Trasy `GET /api/v1/team/current` (kto teraz pracuje i kto jest dzisiaj nieobecny) oraz `GET /api/v1/team/entries?from&to` (wpisy i nieobecności z przedziału do 31 dni, w tym zmiany nocne) wyliczają zakres przez `scopeOf(snapshot, "timotime.entries.read")`:
 
 - `ORGANIZATION`: wszyscy pracownicy firmy,
 - `LIMITED`: pracownicy z rozwiniętego poddrzewa jednostek `scope.unitIds` pobierani z Core Directory (`listProductDirectoryUnitMembers` ze stronicowaniem `paginate`); nadania zakresu `RESOURCE` są na tym etapie pomijane,
 - `NONE`: odmowa `403 PERMISSION_DENIED`.
 
-Imiona i nazwiska potrzebnych pracowników serwer dociąga z Core Directory (`listProductDirectoryEmployees`, w paczkach po 100 identyfikatorów). Widok zespołu nie obejmuje jeszcze aplikacji mobilnej.
+Imiona i nazwiska potrzebnych pracowników serwer dociąga z Core Directory (`listProductDirectoryEmployees`, w paczkach po 100 identyfikatorów). Nieobecności z HiraHR wyświetlane są wyłącznie jako „Nieobecność” z zakresem dat (bez rodzaju nieobecności), zarówno w sekcji „Nieobecni dzisiaj”, jak i w wybranym okresie („Dzisiaj” / „Ten tydzień”). Widok zespołu nie obejmuje jeszcze aplikacji mobilnej.
 
 ## Rejestracja uprawnień w MonoriseCore
 

@@ -270,18 +270,19 @@ export const ROUTES = {
     path: `${API_PREFIX}/team/current`,
     operationId: "getTeamCurrentEntries",
     tag: "Team",
-    summary: "Kto z zespołu aktualnie pracuje",
+    summary: "Kto z zespołu aktualnie pracuje i kto jest dzisiaj nieobecny",
     description:
-      "Bieżący stan otwartych wpisów pracowników objętych zakresem uprawnienia `timotime.entries.read` " +
-      "(`ORGANIZATION` albo poddrzewo jednostek `UNIT`; zapytanie nie jest stronicowane kursorowo). " +
-      "Dane pracownika pochodzą z Core Directory, a baza wymusza separację firmy przez RLS (`withTeamScope`).",
+      "Bieżący stan otwartych wpisów oraz dzisiejszych zatwierdzonych nieobecności (z HiraHR, bez rodzaju nieobecności) " +
+      "pracowników objętych zakresem uprawnienia `timotime.entries.read` (`ORGANIZATION` albo poddrzewo jednostek `UNIT`; " +
+      "zapytanie nie jest stronicowane kursorowo). Dane pracownika pochodzą z Core Directory, a baza wymusza separację firmy przez RLS (`withTeamScope`).",
     auth: "user",
     successStatus: 200,
     envelope: true,
     dataSchemaName: "TeamCurrentList",
     dataSchema: TeamCurrentList,
     responseSchemaName: "TeamCurrentListResponse",
-    responseDescription: "Lista aktualnie otwartych wpisów pracowników w zakresie kierownika.",
+    responseDescription:
+      "Lista aktualnie otwartych wpisów oraz dzisiejszych nieobecności pracowników w zakresie kierownika.",
     errors: {
       401: ["UNAUTHENTICATED"],
       403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
@@ -294,12 +295,12 @@ export const ROUTES = {
     path: `${API_PREFIX}/team/entries`,
     operationId: "listTeamTimeEntries",
     tag: "Team",
-    summary: "Wpisy czasu pracy zespołu w przedziale dat",
+    summary: "Wpisy czasu pracy i nieobecności zespołu w przedziale dat",
     description:
-      `Zapytanie zakresowe (bez stronicowania kursorowego): zwraca wpisy czasu pracy pracowników z zakresu ` +
-      `uprawnienia \`timotime.entries.read\` nakładające się na przedział [from, to] (maksymalnie ` +
-      `${MAX_ENTRIES_RANGE_DAYS} dni, domyślnie dzisiejszy dzień w UTC), łącznie ze zmianami nocnymi i wpisami ` +
-      `otwartymi. Wymaga dostępu do produktu \`timotime\` i uprawnienia \`timotime.entries.read\`.`,
+      `Zapytanie zakresowe (bez stronicowania kursorowego): zwraca wpisy czasu pracy oraz zatwierdzone nieobecności ` +
+      `(z HiraHR, bez rodzaju nieobecności) pracowników z zakresu uprawnienia \`timotime.entries.read\` nakładające się na ` +
+      `przedział [from, to] (maksymalnie ${MAX_ENTRIES_RANGE_DAYS} dni, domyślnie dzisiejszy dzień w UTC), łącznie ze ` +
+      `zmianami nocnymi i wpisami otwartymi. Wymaga dostępu do produktu \`timotime\` i uprawnienia \`timotime.entries.read\`.`,
     auth: "user",
     successStatus: 200,
     envelope: true,
@@ -307,7 +308,7 @@ export const ROUTES = {
     dataSchemaName: "TeamTimeEntriesList",
     dataSchema: TeamTimeEntriesList,
     responseSchemaName: "TeamTimeEntriesListResponse",
-    responseDescription: "Wpisy czasu pracy zespołu oraz wyliczone granice przedziału [from, to].",
+    responseDescription: "Wpisy czasu pracy, nieobecności zespołu oraz wyliczone granice przedziału [from, to].",
     errors: {
       401: ["UNAUTHENTICATED"],
       403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],

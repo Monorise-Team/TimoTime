@@ -61,3 +61,15 @@ export type EventFeedCursor = Prisma.EventFeedCursorModel
  * Zapis przetworzonych zdarzeń do deduplikacji po stronie odbiorcy (bez danych firmowych, bez RLS).
  */
 export type ProcessedEvent = Prisma.ProcessedEventModel
+/**
+ * Model EventResourceVersion
+ * Ostatnia zastosowana wersja zasobu z kanału zdarzeń (tombstone i ochrona przed starszymi zdarzeniami,
+ * bez danych osobowych ani firmowych, bez RLS).
+ */
+export type EventResourceVersion = Prisma.EventResourceVersionModel
+/**
+ * Model EmployeeAbsence
+ * Zatwierdzona nieobecność pracownika odebrana z HiraHR (integracja K-05, ADR-0105).
+ * Przechowuje wyłącznie identyfikator pracownika i zakres dat (bez rodzaju nieobecności) oraz podlega RLS.
+ */
+export type EmployeeAbsence = Prisma.EmployeeAbsenceModel

@@ -1,4 +1,4 @@
-import type { TeamEmployee, TeamTimeEntry, TimeEntry } from "@timotime/contracts";
+import type { TeamAbsence, TeamEmployee, TeamTimeEntry, TimeEntry } from "@timotime/contracts";
 
 /** Formatuje czas trwania w milisekundach jako czytelny tekst po polsku (np. „2 godz. 15 min”). */
 export function formatDuration(ms: number): string {
@@ -22,6 +22,28 @@ export function formatLiveClock(ms: number): string {
 
 export function formatTime(iso: string): string {
   return new Intl.DateTimeFormat("pl-PL", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
+export function formatShortDate(iso: string): string {
+  return new Intl.DateTimeFormat("pl-PL", { day: "2-digit", month: "2-digit" }).format(new Date(iso));
+}
+
+/**
+ * Formatuje zakres dat nieobecności (`YYYY-MM-DD`, włącznie) po polsku bez półpauz i myślników:
+ * jeden dzień to np. „07.12”, zakres w tym samym roku „od 07.12 do 11.12”, a na przełomie lat
+ * „od 28.12.2026 do 03.01.2027”.
+ */
+export function formatAbsenceDateRange(startDate: string, endDate: string): string {
+  const [startYear = "", startMonth = "", startDay = ""] = startDate.split("-");
+  const [endYear = "", endMonth = "", endDay = ""] = endDate.split("-");
+  if (!startYear || !startMonth || !startDay) return startDate;
+  if (startDate === endDate || !endYear || !endMonth || !endDay) {
+    return `${startDay}.${startMonth}`;
+  }
+  if (startYear === endYear) {
+    return `od ${startDay}.${startMonth} do ${endDay}.${endMonth}`;
+  }
+  return `od ${startDay}.${startMonth}.${startYear} do ${endDay}.${endMonth}.${endYear}`;
 }
 
 export function localDateKey(date: Date): string {
@@ -150,22 +172,41 @@ export interface TeamEmployeeGroup {
   employee: TeamEmployee;
   fullName: string;
   entries: TeamEntrySlice[];
+  absences: TeamAbsence[];
   workMs: number;
   breakMs: number;
 }
 
 /**
- * Grupuje wpisy zespołu według pracownika w podanym przedziale czasu (np. dzisiejszym dniu lokalnym),
+ * Grupuje wpisy oraz nieobecności zespołu według pracownika w podanym przedziale czasu,
  * przycinając wpisy nocne do granic przedziału i licząc sumy pracy oraz przerw dla każdej osoby.
  */
 export function groupTeamEntriesByEmployee(
   entries: readonly TeamTimeEntry[],
   nowMs: number,
   range: { from: string; to: string },
+  absences: readonly TeamAbsence[] = [],
 ): TeamEmployeeGroup[] {
   const rangeFromMs = new Date(range.from).getTime();
   const rangeToMs = new Date(range.to).getTime();
   const map = new Map<string, TeamEmployeeGroup>();
+
+  function getOrCreateGroup(employee: TeamEmployee): TeamEmployeeGroup {
+    let group = map.get(employee.id);
+    if (!group) {
+      const fullName = `${employee.firstName} ${employee.lastName}`.trim();
+      group = {
+        employee,
+        fullName: fullName || employee.id,
+        entries: [],
+        absences: [],
+        workMs: 0,
+        breakMs: 0,
+      };
+      map.set(employee.id, group);
+    }
+    return group;
+  }
 
   for (const entry of entries) {
     const entryStart = new Date(entry.startedAt).getTime();
@@ -181,18 +222,7 @@ export function groupTeamEntriesByEmployee(
     if (endedAtBoundary) continue;
 
     const durationMs = Math.max(0, clampedEnd - clampedStart);
-    let group = map.get(entry.employee.id);
-    if (!group) {
-      const fullName = `${entry.employee.firstName} ${entry.employee.lastName}`.trim();
-      group = {
-        employee: entry.employee,
-        fullName: fullName || entry.employee.id,
-        entries: [],
-        workMs: 0,
-        breakMs: 0,
-      };
-      map.set(entry.employee.id, group);
-    }
+    const group = getOrCreateGroup(entry.employee);
 
     group.entries.push({
       entry,
@@ -204,8 +234,20 @@ export function groupTeamEntriesByEmployee(
     else group.workMs += durationMs;
   }
 
+  for (const absence of absences) {
+    const group = getOrCreateGroup(absence.employee);
+    group.absences.push(absence);
+  }
+
   for (const group of map.values()) {
     group.entries.sort((a, b) => Date.parse(b.entry.startedAt) - Date.parse(a.entry.startedAt));
+    group.absences.sort((a, b) => {
+      const byStart = a.startDate.localeCompare(b.startDate);
+      if (byStart !== 0) return byStart;
+      const byEnd = a.endDate.localeCompare(b.endDate);
+      if (byEnd !== 0) return byEnd;
+      return a.id.localeCompare(b.id);
+    });
   }
 
   return [...map.values()].sort((a, b) => {

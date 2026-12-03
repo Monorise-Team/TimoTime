@@ -1,6 +1,6 @@
-import type { TeamTimeEntry, TimeEntry } from "@timotime/contracts";
+import type { TeamAbsence, TeamTimeEntry, TimeEntry } from "@timotime/contracts";
 import { describe, expect, it } from "vitest";
-import { groupEntriesByDay, groupTeamEntriesByEmployee, localDateKey } from "@/lib/time-format";
+import { formatAbsenceDateRange, groupEntriesByDay, groupTeamEntriesByEmployee, localDateKey } from "@/lib/time-format";
 
 function makeEntry(overrides: {
   id: string;
@@ -160,5 +160,58 @@ describe("grupowanie wpisów zespołu według pracownika", () => {
     expect(groups[1]?.workMs).toBe(2 * 60 * 60 * 1000);
     expect(groups[1]?.breakMs).toBe(30 * 60 * 1000);
     expect(groups[1]?.entries.find((s) => s.entry.id === "anna-night")?.startedBeforeRange).toBe(true);
+  });
+
+  it("łączy nieobecności z wpisami i pokazuje osoby z samą nieobecnością w przedziale", () => {
+    const weekStart = new Date(2026, 11, 7, 0, 0, 0, 0);
+    const weekEnd = new Date(2026, 11, 13, 23, 59, 59, 999);
+    const nowMs = new Date(2026, 11, 9, 12, 0, 0, 0).getTime();
+
+    const absences: TeamAbsence[] = [
+      {
+        id: "abs-anna",
+        employeeId: "emp-anna",
+        startDate: "2026-12-07",
+        endDate: "2026-12-11",
+        employee: { id: "emp-anna", firstName: "Anna", lastName: "Nowak" },
+      },
+      {
+        id: "abs-marek",
+        employeeId: "emp-marek",
+        startDate: "2026-12-10",
+        endDate: "2026-12-11",
+        employee: { id: "emp-marek", firstName: "Marek", lastName: "Kowalski" },
+      },
+    ];
+
+    const groups = groupTeamEntriesByEmployee(
+      [
+        makeTeamEntry({
+          id: "marek-mon",
+          employeeId: "emp-marek",
+          firstName: "Marek",
+          lastName: "Kowalski",
+          kind: "WORK",
+          startedAt: new Date(2026, 11, 7, 8, 0, 0, 0),
+          endedAt: new Date(2026, 11, 7, 16, 0, 0, 0),
+        }),
+      ],
+      nowMs,
+      { from: weekStart.toISOString(), to: weekEnd.toISOString() },
+      absences,
+    );
+
+    expect(groups.map((g) => g.fullName)).toEqual(["Marek Kowalski", "Anna Nowak"]);
+    expect(groups[0]?.entries).toHaveLength(1);
+    expect(groups[0]?.absences.map((a) => a.id)).toEqual(["abs-marek"]);
+    expect(groups[1]?.entries).toEqual([]);
+    expect(groups[1]?.workMs).toBe(0);
+    expect(groups[1]?.absences.map((a) => a.id)).toEqual(["abs-anna"]);
+  });
+
+  it("formatuje zakres dat nieobecności po polsku bez półpauz i myślników", () => {
+    expect(formatAbsenceDateRange("2026-12-07", "2026-12-07")).toBe("07.12");
+    expect(formatAbsenceDateRange("2026-12-07", "2026-12-11")).toBe("od 07.12 do 11.12");
+    expect(formatAbsenceDateRange("2026-12-28", "2027-01-03")).toBe("od 28.12.2026 do 03.01.2027");
   });
 });

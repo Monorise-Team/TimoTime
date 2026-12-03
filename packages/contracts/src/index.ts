@@ -228,13 +228,25 @@ export const TeamTimeEntry = TimeEntry.extend({
 });
 export type TeamTimeEntry = z.infer<typeof TeamTimeEntry>;
 
+/** Zatwierdzona nieobecność pracownika z HiraHR bez rodzaju nieobecności (K-05, ADR-0105). */
+export const TeamAbsence = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  employee: TeamEmployee,
+});
+export type TeamAbsence = z.infer<typeof TeamAbsence>;
+
 export const TeamCurrentList = z.object({
   entries: z.array(TeamTimeEntry),
+  absences: z.array(TeamAbsence),
 });
 export type TeamCurrentList = z.infer<typeof TeamCurrentList>;
 
 export const TeamTimeEntriesList = z.object({
   entries: z.array(TeamTimeEntry),
+  absences: z.array(TeamAbsence),
   from: z.string(),
   to: z.string(),
 });

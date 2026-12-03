@@ -154,14 +154,25 @@ describe("schematy czasu pracy", () => {
       updatedAt: "2026-11-24T08:00:00.000Z",
       employee: { id: "emp-2", firstName: "Anna", lastName: "Nowak" },
     };
-    expect(TeamCurrentList.parse({ entries: [teamEntry] }).entries).toHaveLength(1);
-    expect(
-      TeamTimeEntriesList.parse({
-        entries: [teamEntry],
-        from: "2026-11-24T00:00:00.000Z",
-        to: "2026-11-24T23:59:59.999Z",
-      }).entries[0]?.employee.firstName,
-    ).toBe("Anna");
+    const teamAbsence = {
+      id: "abs-1",
+      employeeId: "emp-2",
+      startDate: "2026-12-07",
+      endDate: "2026-12-11",
+      employee: { id: "emp-2", firstName: "Anna", lastName: "Nowak" },
+    };
+    expect(TeamCurrentList.parse({ entries: [teamEntry], absences: [teamAbsence] })).toMatchObject({
+      entries: [teamEntry],
+      absences: [teamAbsence],
+    });
+    const parsedTeamEntries = TeamTimeEntriesList.parse({
+      entries: [teamEntry],
+      absences: [teamAbsence],
+      from: "2026-11-24T00:00:00.000Z",
+      to: "2026-11-24T23:59:59.999Z",
+    });
+    expect(parsedTeamEntries.entries[0]?.employee.firstName).toBe("Anna");
+    expect(parsedTeamEntries.absences[0]?.startDate).toBe("2026-12-07");
   });
 
   it("zawiera PRODUCT_ACCESS_REQUIRED oraz waliduje koperty sukcesu i błędu", () => {

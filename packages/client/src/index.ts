@@ -115,6 +115,7 @@ export {
   type Me,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
+  type TeamAbsence,
   type TeamCurrentList,
   type TeamEmployee,
   type TeamTimeEntriesList,

@@ -78,3 +78,30 @@ export async function withTeamScope<T>(
     return fn(tx);
   });
 }
+
+/**
+ * Ustawia lokalne zmienne bieżącej transakcji (`app.organization_id`, `app.event_sync = 'on'`) na potrzeby
+ * synchronizacji danych ze zdarzeń zewnętrznych (np. nieobecności HiraHR). Po zakończeniu transakcji
+ * ustawienia znikają, więc nie przeciekają między połączeniami z puli.
+ */
+export async function applyEventSyncScope(tx: Pick<Tx, "$executeRaw">, organizationId: string): Promise<void> {
+  const validOrganizationId = assertUuid(organizationId, "organizationId");
+  await tx.$executeRaw`SELECT set_config('app.organization_id', ${validOrganizationId}, true),
+                              set_config('app.event_sync', 'on', true)`;
+}
+
+/**
+ * Otwiera transakcję synchronizacji zdarzeń dla wskazanej firmy (polityka RLS `absences_event_sync_isolation`).
+ * Umożliwia odczyt i zapis nieobecności wyłącznie w obrębie jednej firmy.
+ */
+export async function withEventSync<T>(
+  db: PrismaClient,
+  organizationId: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const validOrganizationId = assertUuid(organizationId, "organizationId");
+  return db.$transaction(async (tx) => {
+    await applyEventSyncScope(tx, validOrganizationId);
+    return fn(tx);
+  });
+}

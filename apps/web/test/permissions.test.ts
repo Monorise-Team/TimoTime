@@ -291,6 +291,9 @@ describe("widok zespołu (kierownik): zakresy, stronicowanie i paczki po 100", (
         timeEntry: {
           findMany: async () => visible,
         },
+        employeeAbsence: {
+          findMany: async () => [],
+        },
       } as unknown as dbModule.Tx;
       return fn(fakeTx);
     });

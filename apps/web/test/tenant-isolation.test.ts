@@ -6,7 +6,7 @@
  * Wymaga uruchomionej bazy testowej (`pnpm db:up && pnpm db:migrate`, rola `timo_time_app` z RLS).
  */
 import { checkTenantIsolation, formatViolations } from "@monorise-team/testing";
-import { uuidv7, withTeamScope, withUser, type Actor } from "@timotime/db";
+import { uuidv7, withEventSync, withTeamScope, withUser, type Actor } from "@timotime/db";
 import { afterAll, describe, expect, it } from "vitest";
 import { getDb } from "@/server/db";
 
@@ -153,6 +153,73 @@ describe("Separacja firm w bazie danych (checkTenantIsolation, ADR-0037)", () =>
           if (owner) {
             await withUser(db, owner, (tx) => tx.timeEntry.deleteMany({}));
           }
+        }
+      },
+    });
+
+    expect(result.passed, formatViolations(result.violations)).toBe(true);
+  });
+
+  it("employee_absences (withTeamScope ALL): kierownik firmy B nigdy nie odczytuje nieobecności firmy A", async () => {
+    const db = getDb();
+
+    const result = await checkTenantIsolation({
+      seedAsTenant: async (tenantId) => {
+        await withEventSync(db, tenantId, (tx) =>
+          tx.employeeAbsence.create({
+            data: {
+              organizationId: tenantId,
+              resourceId: uuidv7(),
+              employeeId: uuidv7(),
+              startDate: "2026-12-07",
+              endDate: "2026-12-11",
+              resourceVersion: 1,
+            },
+          }),
+        );
+      },
+      readAsTenant: async (tenantId) => {
+        const manager: Actor = { organizationId: tenantId, accountId: uuidv7() };
+        return withTeamScope(db, manager, { type: "ALL" }, (tx) => tx.employeeAbsence.findMany());
+      },
+      cleanup: async ({ tenantAId, tenantBId }) => {
+        for (const tenantId of [tenantAId, tenantBId]) {
+          await withEventSync(db, tenantId, (tx) => tx.employeeAbsence.deleteMany({}));
+        }
+      },
+    });
+
+    expect(result.passed, formatViolations(result.violations)).toBe(true);
+  });
+
+  it("employee_absences (withTeamScope EMPLOYEES): podanie employeeId z firmy A nie ujawnia jej nieobecności firmie B", async () => {
+    const db = getDb();
+    const sharedTargetEmployeeId = uuidv7();
+
+    const result = await checkTenantIsolation({
+      seedAsTenant: async (tenantId) => {
+        await withEventSync(db, tenantId, (tx) =>
+          tx.employeeAbsence.create({
+            data: {
+              organizationId: tenantId,
+              resourceId: uuidv7(),
+              employeeId: sharedTargetEmployeeId,
+              startDate: "2026-12-07",
+              endDate: "2026-12-11",
+              resourceVersion: 1,
+            },
+          }),
+        );
+      },
+      readAsTenant: async (tenantId) => {
+        const manager: Actor = { organizationId: tenantId, accountId: uuidv7() };
+        return withTeamScope(db, manager, { type: "EMPLOYEES", employeeIds: [sharedTargetEmployeeId] }, (tx) =>
+          tx.employeeAbsence.findMany(),
+        );
+      },
+      cleanup: async ({ tenantAId, tenantBId }) => {
+        for (const tenantId of [tenantAId, tenantBId]) {
+          await withEventSync(db, tenantId, (tx) => tx.employeeAbsence.deleteMany({}));
         }
       },
     });
