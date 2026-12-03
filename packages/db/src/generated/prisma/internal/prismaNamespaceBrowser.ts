@@ -54,7 +54,9 @@ export const ModelName = {
   Session: 'Session',
   TimeEntry: 'TimeEntry',
   EventFeedCursor: 'EventFeedCursor',
-  ProcessedEvent: 'ProcessedEvent'
+  ProcessedEvent: 'ProcessedEvent',
+  EventResourceVersion: 'EventResourceVersion',
+  EmployeeAbsence: 'EmployeeAbsence'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -118,6 +120,31 @@ export const ProcessedEventScalarFieldEnum = {
 } as const
 
 export type ProcessedEventScalarFieldEnum = (typeof ProcessedEventScalarFieldEnum)[keyof typeof ProcessedEventScalarFieldEnum]
+
+
+export const EventResourceVersionScalarFieldEnum = {
+  consumer: 'consumer',
+  resourceType: 'resourceType',
+  resourceId: 'resourceId',
+  resourceVersion: 'resourceVersion',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EventResourceVersionScalarFieldEnum = (typeof EventResourceVersionScalarFieldEnum)[keyof typeof EventResourceVersionScalarFieldEnum]
+
+
+export const EmployeeAbsenceScalarFieldEnum = {
+  organizationId: 'organizationId',
+  resourceId: 'resourceId',
+  employeeId: 'employeeId',
+  startDate: 'startDate',
+  endDate: 'endDate',
+  resourceVersion: 'resourceVersion',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EmployeeAbsenceScalarFieldEnum = (typeof EmployeeAbsenceScalarFieldEnum)[keyof typeof EmployeeAbsenceScalarFieldEnum]
 
 
 export const SortOrder = {
