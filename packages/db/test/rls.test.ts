@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { createDb, uuidv7, withTeamScope, withUser, type Actor } from "../src/index.js";
+import { createDb, uuidv7, withEventSync, withTeamScope, withUser, type Actor } from "../src/index.js";
 
 // Rola aplikacji (timo_time_app): RLS obowiązuje ją zawsze. Lokalnie: pnpm db:up && pnpm db:migrate.
 const url =
@@ -34,6 +34,9 @@ const entry = (actor: Actor, overrides: { employeeId?: string; endedAt?: Date | 
 afterAll(async () => {
   for (const actor of [anna, bartek, jan, piotr, celina]) {
     await withUser(db, actor, (tx) => tx.timeEntry.deleteMany({}));
+  }
+  for (const orgId of [acme, globex]) {
+    await withEventSync(db, orgId, (tx) => tx.employeeAbsence.deleteMany({}));
   }
   await db.session.deleteMany({ where: { organizationId: { in: [acme, globex] } } });
   await db.$disconnect();
@@ -176,5 +179,75 @@ describe("RLS: odczyt wpisów zespołu przez withTeamScope", () => {
     await expect(
       withTeamScope(db, jan, { type: "EMPLOYEES", employeeIds: ["nie-uuid"] }, (tx) => tx.timeEntry.findMany()),
     ).rejects.toThrow(/UUID/);
+  });
+});
+
+describe("RLS: nieobecności z HiraHR (employee_absences)", () => {
+  const absenceData = (organizationId: string, employeeId: string, resourceId = uuidv7()) => ({
+    organizationId,
+    resourceId,
+    employeeId,
+    startDate: "2026-12-07",
+    endDate: "2026-12-11",
+    resourceVersion: 1,
+  });
+
+  it("zapisuje i usuwa nieobecność tylko przez withEventSync dla własnej firmy, blokuje zapisy w withUser i withTeamScope", async () => {
+    const annaAbsenceId = uuidv7();
+    const celinaAbsenceId = uuidv7();
+
+    await withEventSync(db, acme, (tx) =>
+      tx.employeeAbsence.create({ data: absenceData(acme, annaEmployeeId, annaAbsenceId) }),
+    );
+    await withEventSync(db, globex, (tx) =>
+      tx.employeeAbsence.create({ data: absenceData(globex, celinaEmployeeId, celinaAbsenceId) }),
+    );
+
+    // Próba zapisu w imieniu innej firmy pod withEventSync jest odrzucana przez RLS
+    await expect(
+      withEventSync(db, acme, (tx) => tx.employeeAbsence.create({ data: absenceData(globex, celinaEmployeeId) })),
+    ).rejects.toThrow();
+
+    // Zwykły użytkownik i kierownik nie mogą zapisywać ani usuwać nieobecności
+    await expect(
+      withUser(db, anna, (tx) => tx.employeeAbsence.create({ data: absenceData(acme, annaEmployeeId) })),
+    ).rejects.toThrow();
+    await expect(
+      withTeamScope(db, jan, { type: "ALL" }, (tx) =>
+        tx.employeeAbsence.create({ data: absenceData(acme, annaEmployeeId) }),
+      ),
+    ).rejects.toThrow();
+    expect((await withTeamScope(db, jan, { type: "ALL" }, (tx) => tx.employeeAbsence.deleteMany({}))).count).toBe(0);
+
+    // Bez kontekstu albo przez withUser nie widać żadnych nieobecności
+    expect(await db.employeeAbsence.count()).toBe(0);
+    expect(await withUser(db, anna, (tx) => tx.employeeAbsence.findMany())).toEqual([]);
+
+    // withTeamScope (ALL) widzi wyłącznie nieobecności własnej firmy
+    const allAcme = await withTeamScope(db, jan, { type: "ALL" }, (tx) => tx.employeeAbsence.findMany());
+    expect(allAcme.map((row) => row.resourceId)).toEqual([annaAbsenceId]);
+
+    // withTeamScope (EMPLOYEES) filtruje po employeeId i nadal izoluje firmy
+    const scoped = await withTeamScope(
+      db,
+      jan,
+      { type: "EMPLOYEES", employeeIds: [annaEmployeeId, celinaEmployeeId] },
+      (tx) => tx.employeeAbsence.findMany(),
+    );
+    expect(scoped.map((row) => row.resourceId)).toEqual([annaAbsenceId]);
+
+    const otherUnit = await withTeamScope(db, jan, { type: "EMPLOYEES", employeeIds: [piotrEmployeeId] }, (tx) =>
+      tx.employeeAbsence.findMany(),
+    );
+    expect(otherUnit).toEqual([]);
+
+    // withEventSync firmy Acme nie usuwa nieobecności firmy Globex
+    const foreignDelete = await withEventSync(db, acme, (tx) =>
+      tx.employeeAbsence.deleteMany({ where: { resourceId: celinaAbsenceId } }),
+    );
+    expect(foreignDelete.count).toBe(0);
+
+    // Odrzuca niepoprawny UUID firmy
+    await expect(withEventSync(db, "nie-uuid", (tx) => tx.employeeAbsence.findMany())).rejects.toThrow(/UUID/);
   });
 });

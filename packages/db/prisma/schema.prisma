@@ -90,3 +90,41 @@ model ProcessedEvent {
   @@map("processed_events")
   @@schema("public")
 }
+
+/// Ostatnia zastosowana wersja zasobu z kanału zdarzeń (tombstone i ochrona przed starszymi zdarzeniami,
+/// bez danych osobowych ani firmowych, bez RLS).
+model EventResourceVersion {
+  consumer        String
+  resourceType    String   @map("resource_type")
+  resourceId      String   @map("resource_id")
+  resourceVersion Int      @map("resource_version")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([consumer, resourceType, resourceId])
+  @@map("event_resource_versions")
+  @@schema("public")
+}
+
+/// Zatwierdzona nieobecność pracownika odebrana z HiraHR (integracja K-05, ADR-0105).
+/// Przechowuje wyłącznie identyfikator pracownika i zakres dat (bez rodzaju nieobecności) oraz podlega RLS.
+model EmployeeAbsence {
+  organizationId  String   @map("organization_id") @db.Uuid
+  /// Identyfikator nieobecności w HiraHR (`resourceId` koperty zdarzenia).
+  resourceId      String   @map("resource_id")
+  /// Pracownik w MonoriseCore (`employeeId` ze zdarzenia).
+  employeeId      String   @map("employee_id") @db.Uuid
+  /// Pierwszy dzień nieobecności włącznie (`YYYY-MM-DD`).
+  startDate       String   @map("start_date")
+  /// Ostatni dzień nieobecności włącznie (`YYYY-MM-DD`, `endDate >= startDate`).
+  endDate         String   @map("end_date")
+  /// Ostatnia zastosowana wersja zasobu z HiraHR.
+  resourceVersion Int      @map("resource_version")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([organizationId, resourceId])
+  @@index([organizationId, startDate, endDate], map: "employee_absences_org_dates_idx")
+  @@index([organizationId, employeeId, startDate, endDate], map: "employee_absences_org_employee_dates_idx")
+  @@map("employee_absences")
+  @@schema("public")
+}
