@@ -88,6 +88,28 @@ export interface EventFeedTx {
   };
 }
 
+/**
+ * Kolejność wersji nieobecności przy równoległych pollerach: blokada transakcyjna na (konsument, nieobecność), potem
+ * odczyt zapisanej wersji. Starsze albo równe zdarzenie jest pomijane, więc `approved` z niższą wersją nigdy nie
+ * nadpisze nowszego `cancelled` (i odwrotnie).
+ */
+async function claimAbsenceVersion(
+  stores: AbsenceTxStores,
+  consumer: string,
+  resourceId: string,
+  resourceVersion: number,
+): Promise<boolean> {
+  const lockKey = `absence-version:${consumer}:${resourceId}`;
+  await stores.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
+  const stored = await stores.eventResourceVersion.findUnique({
+    where: {
+      consumer_resourceType_resourceId: { consumer, resourceType: ABSENCE_RESOURCE_TYPE, resourceId },
+    },
+    select: { resourceVersion: true },
+  });
+  return !stored || stored.resourceVersion < resourceVersion;
+}
+
 /** Minimalny podzbiór klienta bazy danych potrzebny kanałowi zdarzeń Core. */
 export interface EventFeedDb {
   $transaction<R>(fn: (tx: EventFeedTx) => Promise<R>): Promise<R>;
@@ -123,6 +145,8 @@ function requireAbsenceTxStores(tx: EventFeedTx): {
     eventResourceVersion: tx.eventResourceVersion,
   };
 }
+
+type AbsenceTxStores = ReturnType<typeof requireAbsenceTxStores>;
 
 /**
  * Tworzy idempotentnego odbiorcę zdarzeń z kanału Core (`@monorise-team/events`):
@@ -191,6 +215,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
         }
         const stores = requireAbsenceTxStores(tx);
         await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
+        if (!(await claimAbsenceVersion(stores, consumer, event.resourceId, event.resourceVersion))) return;
         await stores.employeeAbsence.upsert({
           where: {
             organizationId_resourceId: {
@@ -242,6 +267,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
         }
         const stores = requireAbsenceTxStores(tx);
         await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
+        if (!(await claimAbsenceVersion(stores, consumer, event.resourceId, event.resourceVersion))) return;
         await stores.employeeAbsence.deleteMany({
           where: {
             organizationId: event.organizationId,

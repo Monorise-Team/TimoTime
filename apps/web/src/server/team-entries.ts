@@ -21,7 +21,7 @@ import type { Caller } from "./auth";
 import { getMachineCoreClient } from "./core";
 import { getDb } from "./db";
 import { assertTeamReadScope } from "./permissions";
-import { getZonedDateTimeParts } from "./reminders-rules";
+import { getZonedDateTimeParts, isValidIanaTimeZone } from "./reminders-rules";
 import { serializeTimeEntry } from "./time-entries";
 
 /** Maksymalna liczba powtarzalnych parametrów `unitId` i `employeeId` w zapytaniach Core Directory. */
@@ -189,6 +189,23 @@ export interface TeamQueryOptions {
 }
 
 /**
+ * Strefa czasowa firmy z katalogu Core (`timeZone` firmy), żeby „dzisiaj” w widoku zespołu liczyć dla firmy, a nie
+ * dla serwera. Przy awarii Core albo niepoprawnej strefie widok działa dalej ze strefą domyślną.
+ */
+async function resolveTeamTimeZone(organizationId: string, override?: string): Promise<string> {
+  if (override) return override;
+  try {
+    const org = await getMachineCoreClient().getProductDirectoryOrganization({
+      path: { productKey: TIMOTIME_PERMISSIONS.product },
+      query: { organizationId },
+    });
+    return isValidIanaTimeZone(org.timeZone) ? org.timeZone : DEFAULT_TEAM_TIME_ZONE;
+  } catch {
+    return DEFAULT_TEAM_TIME_ZONE;
+  }
+}
+
+/**
  * Otwarte wpisy czasu pracy oraz dzisiejsze zatwierdzone nieobecności osób w zakresie
  * uprawnienia `timotime.entries.read`.
  */
@@ -199,7 +216,8 @@ export async function getTeamCurrentEntries(caller: Caller, options: TeamQueryOp
     return { entries: [], absences: [] };
   }
 
-  const today = getZonedDateTimeParts(options.now ?? new Date(), options.timeZone ?? DEFAULT_TEAM_TIME_ZONE).dateKey;
+  const timeZone = await resolveTeamTimeZone(caller.organizationId, options.timeZone);
+  const today = getZonedDateTimeParts(options.now ?? new Date(), timeZone).dateKey;
 
   const { entryRows, absenceRows } = await withTeamScope(getDb(), caller, dbScope, async (tx) => {
     const employeeFilter = dbScope.type === "EMPLOYEES" ? { employeeId: { in: [...dbScope.employeeIds] } } : {};
@@ -250,7 +268,7 @@ export async function listTeamTimeEntries(
     query,
     { from, to },
     now,
-    options.timeZone ?? DEFAULT_TEAM_TIME_ZONE,
+    await resolveTeamTimeZone(caller.organizationId, options.timeZone),
   );
 
   const { entryRows, absenceRows } = await withTeamScope(getDb(), caller, dbScope, async (tx) => {
