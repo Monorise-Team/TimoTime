@@ -12,6 +12,7 @@ import {
 import type { CoreClient } from "@monorise-team/sdk";
 import { TIMOTIME_PERMISSIONS } from "@timotime/contracts";
 import { applyEventSyncScope, type Tx } from "@timotime/db";
+import { invalidateCompanyCalendarCache } from "./company-calendar";
 import { config } from "./config";
 import { getMachineCoreClient } from "./core";
 import { getDb } from "./db";
@@ -151,6 +152,7 @@ type AbsenceTxStores = ReturnType<typeof requireAbsenceTxStores>;
 /**
  * Tworzy idempotentnego odbiorcę zdarzeń z kanału Core (`@monorise-team/events`):
  * - `organization.permissions.changed`: natychmiast unieważnia pamięć podręczną uprawnień,
+ * - `organization.calendar.updated` (ADR-0107): natychmiast unieważnia pamięć podręczną kalendarza dni wolnych firmy,
  * - `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105): synchronizuje
  *   nieobecności w `employee_absences` pod RLS i utrzymuje wersję/tombstone w `event_resource_versions`,
  *   aby spóźnione starsze zdarzenie nigdy nie odtworzyło odwołanej nieobecności.
@@ -205,6 +207,16 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           organizationId: event.organizationId ?? undefined,
           accountId: event.resourceId,
         });
+      },
+      "organization.calendar.updated": async (event) => {
+        const organizationId = event.organizationId ?? event.resourceId;
+        if (organizationId) {
+          trackOrganizationForReminders(organizationId);
+          invalidateCompanyCalendarCache({
+            organizationId,
+            year: event.data.year,
+          });
+        }
       },
       "hirahr.absence.approved": async (event, { tx, consumer }) => {
         if (!event.organizationId) {

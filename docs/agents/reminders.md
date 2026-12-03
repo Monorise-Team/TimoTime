@@ -11,15 +11,15 @@ Serwer TimoTime wysyła przypomnienia e-mail o czasie pracy przez moduł powiado
 
 ## Reguły przypomnień (`apps/web/src/server/reminders-rules.ts`)
 
-Wszystkie daty i godziny wyliczane są w strefie czasowej firmy (`timeZone` z `GET /core/v1/products/timotime/directory/organization`) z poprawną obsługą zmian czasu DST (23- i 25-godzinne doby). Polskie dni ustawowo wolne od pracy (10 stałych: `1.01`, `6.01`, `1.05`, `3.05`, `15.08`, `1.11`, `11.11`, `24.12`, `25.12`, `26.12` oraz 4 ruchome od Wielkanocy: Niedziela i Poniedziałek Wielkanocny, Zielone Świątki +49 dni, Boże Ciało +60 dni) traktowane są jako dni wolne.
+Wszystkie daty i godziny wyliczane są w strefie czasowej firmy (`timeZone` z `GET /core/v1/products/timotime/directory/organization`) z poprawną obsługą zmian czasu DST (23- i 25-godzinne doby). Dni wolne firmy (święta ustawowe `STATUTORY` oraz dni wolne firmy `COMPANY_DAY_OFF`, ADR-0107) pobierane są z MonoriseCore (`apps/web/src/server/company-calendar.ts`, `GET /core/v1/products/timotime/directory/calendar?organizationId=&year=`), buforowane w procesie dla `(organizationId, year)` z TTL 1 godz. (`DEFAULT_COMPANY_CALENDAR_CACHE_TTL_MS`) i natychmiast unieważniane po zdarzeniu `organization.calendar.updated` w `apps/web/src/server/event-feed.ts`. Gdy kalendarz firmy nie może zostać pobrany z Core, w tym cyklu nie są wysyłane żadne przypomnienia dla tej firmy (log ostrzeżenia bez danych osobowych).
 
-1. **Brak godzin (`missing-hours`):** od `09:00` czasu lokalnego w dzień pracy pracownika (`effectiveWorkSchedule[weekday] > 0`, nie święto i nie nieobecność), jeśli jego poprzedni dzień pracy (cofając się maksymalnie 14 dni, pomijając dni wolne i święta) nie ma żadnego wpisu rodzaju `WORK`. Brak grafiku → nigdy.
+1. **Brak godzin (`missing-hours`):** od `09:00` czasu lokalnego w dzień pracy pracownika (`effectiveWorkSchedule[weekday] > 0`, nie dzień wolny z kalendarza Core i nie nieobecność), jeśli jego poprzedni dzień pracy (cofając się maksymalnie 14 dni, pomijając dni wolne z grafiku, kalendarza Core i nieobecności) nie ma żadnego wpisu rodzaju `WORK`. Brak grafiku → nigdy.
    - `Idempotency-Key`: `timotime-missing:{employeeId}:{YYYY-MM-DD}`
    - `actionUrl`: `{appOrigin}/?date={YYYY-MM-DD}#moj-czas`
-2. **Zapomniany stoper (`forgotten-timer`):** otwarty wpis rodzaju `WORK` (`endedAt === null`) trwający dłużej niż `(minuty z grafiku dnia startu + 120 min)`; przy braku grafiku albo gdy dzień startu jest dniem wolnym/świętem próg wynosi `600 min`.
+2. **Zapomniany stoper (`forgotten-timer`):** otwarty wpis rodzaju `WORK` (`endedAt === null`) trwający dłużej niż `(minuty z grafiku dnia startu + 120 min)`; przy braku grafiku albo gdy dzień startu jest dniem wolnym z grafiku, kalendarza Core lub nieobecnością próg wynosi `600 min`.
    - `Idempotency-Key`: `timotime-timer:{entryId}`
    - `actionUrl`: `{appOrigin}/?entry={entryId}#moj-czas`
-3. **Podsumowanie tygodnia (`weekly-summary`):** od `15:00` czasu lokalnego w ostatni dzień pracy pracownika w bieżącym tygodniu ISO, jeśli suma czasu wpisów `WORK` w tygodniu (otwarte liczone do chwili `now`) jest niższa niż plan tygodnia pomniejszony o święta. Treść podaje brakujący czas zaokrąglony do 15 minut. Brak grafiku → nigdy.
+3. **Podsumowanie tygodnia (`weekly-summary`):** od `15:00` czasu lokalnego w ostatni dzień pracy pracownika w bieżącym tygodniu ISO, jeśli suma czasu wpisów `WORK` w tygodniu (otwarte liczone do chwili `now`) jest niższa niż plan tygodnia pomniejszony o dni wolne z kalendarza Core i nieobecności. Treść podaje brakujący czas zaokrąglony do 15 minut. Brak grafiku → nigdy.
    - `Idempotency-Key`: `timotime-week:{employeeId}:{isoYear}-W{isoWeek}`
    - `actionUrl`: `{appOrigin}/?view=week&week={isoYear}-W{isoWeek}#moj-czas`
 
@@ -34,7 +34,7 @@ Teksty wiadomości są po polsku, neutralne płciowo, bez form rodzajowych i bez
 
 ## Testy
 
-- `apps/web/test/reminders-rules.test.ts` (bez bazy): polskie święta (w tym 2026: Wielkanoc 5.04, Boże Ciało 4.06), poprzedni dzień pracy, progi stopera, sumy tygodnia ISO, zaokrąglanie do 15 min, klucze idempotencji, teksty PL i przejścia DST (ostatnia niedziela marca i października).
-- `apps/web/test/reminders.test.ts` (bez bazy): wysyłka przez Core SDK, ponawianie 503, obsługa 500/timeout bez danych osobowych w logach, scenariusze zadania z atrapą Core (`apps/web/test/helpers/fake-core-reminders.ts`), cache katalogu, idempotencja, `AbsenceProvider` i konfiguracja `TIMOTIME_REMINDERS_INTERVAL_MS`.
-- `apps/web/test/reminders-db.test.ts` (wymaga PostgreSQL): scenariusze zadania z prawdziwymi wpisami w bazie (`withUser` + `withTeamScope`), wykrywanie firm z `auth.sessions` i izolacja między firmami przez RLS.
+- `apps/web/test/reminders-rules.test.ts` (bez bazy): dni wolne z kalendarza Core (święta ustawowe i dni wolne firmy, np. 14.08.2026), poprzedni dzień pracy, progi stopera, sumy tygodnia ISO, zaokrąglanie do 15 min, klucze idempotencji, teksty PL i przejścia DST (ostatnia niedziela marca i października).
+- `apps/web/test/reminders.test.ts` (bez bazy): wysyłka przez Core SDK, ponawianie 503, obsługa 500/timeout bez danych osobowych w logach, scenariusze zadania z atrapą Core (`apps/web/test/helpers/fake-core-reminders.ts`), cache katalogu i kalendarza firmy, brak wysyłek przy niedostępnym kalendarzu, unieważnianie cache przez `organization.calendar.updated`, idempotencja, `AbsenceProvider` i konfiguracja `TIMOTIME_REMINDERS_INTERVAL_MS`.
+- `apps/web/test/reminders-db.test.ts` (wymaga PostgreSQL): scenariusze zadania z prawdziwymi wpisami w bazie (`withUser` + `withTeamScope`), dzień wolny firmy z kalendarza Core (14.08.2026), niedostępny kalendarz, unieważnianie cache przez `organization.calendar.updated`, wykrywanie firm z `auth.sessions` i izolacja między firmami przez RLS.
 - `apps/web/test/absences-db.test.ts` (wymaga PostgreSQL): pełna ścieżka K-05 z `createFakeCore` (`appendEvent`), odbiór `hirahr.absence.approved` / `cancelled`, obsługa starszych wersji (tombstone), pomijanie dni nieobecności w przypomnieniach, widok zespołu i izolacja między firmami.

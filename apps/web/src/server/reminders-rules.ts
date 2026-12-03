@@ -1,6 +1,6 @@
 /**
- * Czyste reguły przypomnień o czasie pracy (TimoTime#41):
- * - polskie święta ustawowo wolne od pracy (stałe i ruchome od Wielkanocy),
+ * Czyste reguły przypomnień o czasie pracy (TimoTime#41, ADR-0107):
+ * - dni wolne firmy z kalendarza Core (święta ustawowe i dni wolne firmy) oraz nieobecności z HiraHR,
  * - operacje na czasie lokalnym w strefie IANA firmy z obsługą zmian czasu (DST),
  * - wyliczanie poprzedniego dnia pracy, progów zapomnianego stopera i sum tygodnia ISO,
  * - deterministyczne klucze `Idempotency-Key` oraz neutralne płciowo teksty po polsku.
@@ -56,10 +56,20 @@ export interface ReminderEmployee {
 }
 
 /**
- * Punkt rozszerzenia dla nieobecności i urlopów (docelowo HiraHR): zwraca `true`,
- * gdy dany dzień lokalny (`YYYY-MM-DD`) powinien być traktowany jako dzień wolny pracownika.
+ * Predykat dnia wolnego (`YYYY-MM-DD`): używany dla dni wolnych z kalendarza firmy w Core
+ * (`STATUTORY` lub `COMPANY_DAY_OFF`, ADR-0107) oraz nieobecności pracownika z HiraHR (K-05).
  */
-export type EmployeeDayOffPredicate = (dateKey: LocalDateString) => boolean;
+export type DayOffPredicate = (dateKey: LocalDateString) => boolean;
+
+/** Alias predykatu nieobecności pracownika z HiraHR. */
+export type EmployeeDayOffPredicate = DayOffPredicate;
+
+export interface WorkingDayOptions {
+  /** Dzień wolny z kalendarza firmy w Core (święto ustawowe lub dzień wolny firmy). */
+  readonly isCompanyDayOff?: DayOffPredicate;
+  /** Nieobecność pracownika z HiraHR. */
+  readonly isAbsent?: EmployeeDayOffPredicate;
+}
 
 export type ReminderKind = "missing-hours" | "forgotten-timer" | "weekly-summary";
 
@@ -84,19 +94,6 @@ export const WEEKLY_SUMMARY_TRIGGER_HOUR = 15;
 export const FORGOTTEN_TIMER_BUFFER_MINUTES = 120;
 export const FORGOTTEN_TIMER_FALLBACK_MINUTES = 600;
 export const WEEKLY_MISSING_ROUNDING_MINUTES = 15;
-
-const FIXED_POLISH_HOLIDAYS: readonly (readonly [number, number])[] = [
-  [1, 1], // Nowy Rok
-  [1, 6], // Święto Trzech Króli
-  [5, 1], // Święto Pracy
-  [5, 3], // Święto Konstytucji 3 Maja
-  [8, 15], // Wniebowzięcie Najświętszej Maryi Panny
-  [11, 1], // Wszystkich Świętych
-  [11, 11], // Narodowe Święto Niepodległości
-  [12, 24], // Wigilia Bożego Narodzenia
-  [12, 25], // Pierwszy dzień Bożego Narodzenia
-  [12, 26], // Drugi dzień Bożego Narodzenia
-];
 
 const POLISH_WEEKDAYS_ACCUSATIVE: Readonly<Record<IsoWeekday, string>> = {
   1: "poniedziałek",
@@ -123,7 +120,6 @@ const POLISH_MONTHS_GENITIVE: readonly string[] = [
   "grudnia",
 ];
 
-const polishHolidaysByYear = new Map<number, ReadonlySet<LocalDateString>>();
 const zonedFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
 function pad2(value: number): string {
@@ -201,56 +197,6 @@ export function getIsoWeekDates(dateKey: LocalDateString): readonly LocalDateStr
     dates.push(addDaysToLocalDate(monday, offset));
   }
   return dates;
-}
-
-/**
- * Wylicza datę Wielkanocy (Niedzieli Wielkanocnej) w kalendarzu gregoriańskim
- * algorytmem Meeusa/Jonesa/Butchera.
- */
-export function computeEasterSunday(year: number): LocalDate {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return { year, month, day };
-}
-
-/**
- * Zwraca zbiór dat (`YYYY-MM-DD`) wszystkich 14 polskich dni ustawowo wolnych od pracy
- * dla wskazanego roku (10 stałych łącznie z 24.12 oraz 4 ruchome zależne od Wielkanocy).
- */
-export function getPolishPublicHolidays(year: number): ReadonlySet<LocalDateString> {
-  const cached = polishHolidaysByYear.get(year);
-  if (cached) return cached;
-
-  const holidays = new Set<LocalDateString>();
-  for (const [month, day] of FIXED_POLISH_HOLIDAYS) {
-    holidays.add(formatLocalDate({ year, month, day }));
-  }
-
-  const easterKey = formatLocalDate(computeEasterSunday(year));
-  holidays.add(easterKey); // Niedziela Wielkanocna
-  holidays.add(addDaysToLocalDate(easterKey, 1)); // Poniedziałek Wielkanocny
-  holidays.add(addDaysToLocalDate(easterKey, 49)); // Zielone Świątki (Niedziela Zesłania Ducha Świętego)
-  holidays.add(addDaysToLocalDate(easterKey, 60)); // Boże Ciało
-
-  polishHolidaysByYear.set(year, holidays);
-  return holidays;
-}
-
-export function isPolishPublicHoliday(dateKey: LocalDateString): boolean {
-  const { year } = parseLocalDate(dateKey);
-  return getPolishPublicHolidays(year).has(dateKey);
 }
 
 function getZonedFormatter(timeZone: string): Intl.DateTimeFormat {
@@ -370,37 +316,38 @@ export function getScheduledMinutesForDate(schedule: WorkSchedule | null, dateKe
 
 /**
  * Rozstrzyga, czy dzień `dateKey` jest dniem pracy pracownika: harmonogram > 0 minut,
- * brak polskiego święta ustawowego oraz brak nieobecności (punkt rozszerzenia HiraHR).
+ * brak dnia wolnego w kalendarzu firmy w Core (święto ustawowe lub dzień wolny firmy)
+ * oraz brak nieobecności pracownika z HiraHR.
  */
 export function isWorkingDay(
   schedule: WorkSchedule | null,
   dateKey: LocalDateString,
-  isAbsent?: EmployeeDayOffPredicate,
+  options: WorkingDayOptions = {},
 ): boolean {
   if (!schedule) return false;
   if (getScheduledMinutesForDate(schedule, dateKey) <= 0) return false;
-  if (isPolishPublicHoliday(dateKey)) return false;
-  if (isAbsent?.(dateKey)) return false;
+  if (options.isCompanyDayOff?.(dateKey)) return false;
+  if (options.isAbsent?.(dateKey)) return false;
   return true;
 }
 
 /**
- * Znajduje poprzedni dzień pracy pracownika (z pominięciem dni wolnych z grafiku, polskich świąt
- * i ewentualnych nieobecności), cofając się co najwyżej o `maxLookbackDays` dni (domyślnie 14).
+ * Znajduje poprzedni dzień pracy pracownika (z pominięciem dni wolnych z grafiku,
+ * dni wolnych z kalendarza firmy w Core i nieobecności z HiraHR), cofając się co najwyżej
+ * o `maxLookbackDays` dni (domyślnie 14).
  */
 export function findPreviousWorkingDay(
   schedule: WorkSchedule | null,
   today: LocalDateString,
-  options: {
+  options: WorkingDayOptions & {
     readonly maxLookbackDays?: number;
-    readonly isAbsent?: EmployeeDayOffPredicate;
   } = {},
 ): LocalDateString | null {
   if (!schedule) return null;
   const maxLookbackDays = options.maxLookbackDays ?? DEFAULT_MISSING_HOURS_LOOKBACK_DAYS;
   for (let offset = 1; offset <= maxLookbackDays; offset += 1) {
     const candidate = addDaysToLocalDate(today, -offset);
-    if (isWorkingDay(schedule, candidate, options.isAbsent)) {
+    if (isWorkingDay(schedule, candidate, options)) {
       return candidate;
     }
   }
@@ -409,28 +356,28 @@ export function findPreviousWorkingDay(
 
 /**
  * Próg czasu trwania (w minutach) dla przypomnienia o zapomnianym stoperze:
- * - dzień pracy z grafiku (nie święto i nie nieobecność): minuty z grafiku + 120 min,
- * - brak grafiku albo dzień wolny / święto: 600 min.
+ * - dzień pracy z grafiku (nie dzień wolny z kalendarza firmy i nie nieobecność): minuty z grafiku + 120 min,
+ * - brak grafiku albo dzień wolny / święto / nieobecność: 600 min.
  */
 export function getForgottenTimerThresholdMinutes(
   schedule: WorkSchedule | null,
   startDateKey: LocalDateString,
-  isAbsent?: EmployeeDayOffPredicate,
+  options: WorkingDayOptions = {},
 ): number {
-  if (!isWorkingDay(schedule, startDateKey, isAbsent)) {
+  if (!isWorkingDay(schedule, startDateKey, options)) {
     return FORGOTTEN_TIMER_FALLBACK_MINUTES;
   }
   return getScheduledMinutesForDate(schedule, startDateKey) + FORGOTTEN_TIMER_BUFFER_MINUTES;
 }
 
 /**
- * Wylicza planowany czas pracy tygodnia ISO (pomniejszony o święta i nieobecności)
+ * Wylicza planowany czas pracy tygodnia ISO (pomniejszony o dni wolne z kalendarza firmy i nieobecności)
  * oraz ostatni dzień pracy pracownika w tym tygodniu ISO.
  */
 export function getWeeklyScheduleSummary(
   schedule: WorkSchedule | null,
   today: LocalDateString,
-  isAbsent?: EmployeeDayOffPredicate,
+  options: WorkingDayOptions = {},
 ): {
   readonly weekDates: readonly LocalDateString[];
   readonly scheduledMinutes: number;
@@ -444,7 +391,7 @@ export function getWeeklyScheduleSummary(
   let scheduledMinutes = 0;
   let lastWorkingDay: LocalDateString | null = null;
   for (const dateKey of weekDates) {
-    if (isWorkingDay(schedule, dateKey, isAbsent)) {
+    if (isWorkingDay(schedule, dateKey, options)) {
       scheduledMinutes += getScheduledMinutesForDate(schedule, dateKey);
       lastWorkingDay = dateKey;
     }
@@ -615,6 +562,7 @@ export interface EvaluateEmployeeRemindersInput {
   readonly entries: readonly ReminderTimeEntry[];
   readonly now: Date;
   readonly timeZone: string;
+  readonly isCompanyDayOff?: DayOffPredicate;
   readonly isAbsent?: EmployeeDayOffPredicate;
 }
 
@@ -625,17 +573,21 @@ export interface EvaluateEmployeeRemindersInput {
  * 3. Podsumowanie tygodnia (od 15:00 lokalnie w ostatni dzień pracy tygodnia ISO poniżej planu).
  */
 export function evaluateEmployeeReminders(input: EvaluateEmployeeRemindersInput): ReminderCandidate[] {
-  const { employee, entries, now, timeZone, isAbsent } = input;
+  const { employee, entries, now, timeZone, isCompanyDayOff, isAbsent } = input;
+  const workingDayOptions: WorkingDayOptions = {
+    ...(isCompanyDayOff ? { isCompanyDayOff } : {}),
+    ...(isAbsent ? { isAbsent } : {}),
+  };
   const schedule = employee.effectiveWorkSchedule;
   const localNow = getZonedDateTimeParts(now, timeZone);
   const today = localNow.dateKey;
   const reminders: ReminderCandidate[] = [];
 
   // 1. Brak godzin („brak godzin”)
-  if (schedule && localNow.hour >= MISSING_HOURS_TRIGGER_HOUR && isWorkingDay(schedule, today, isAbsent)) {
+  if (schedule && localNow.hour >= MISSING_HOURS_TRIGGER_HOUR && isWorkingDay(schedule, today, workingDayOptions)) {
     const previousWorkingDay = findPreviousWorkingDay(schedule, today, {
       maxLookbackDays: DEFAULT_MISSING_HOURS_LOOKBACK_DAYS,
-      isAbsent,
+      ...workingDayOptions,
     });
     if (previousWorkingDay && !hasWorkEntryOnDay(entries, previousWorkingDay, timeZone, now)) {
       const message = buildMissingHoursMessage(previousWorkingDay);
@@ -659,7 +611,7 @@ export function evaluateEmployeeReminders(input: EvaluateEmployeeRemindersInput)
     if (elapsedMs <= 0) continue;
 
     const startDateKey = getZonedDateTimeParts(entry.startedAt, timeZone).dateKey;
-    const thresholdMinutes = getForgottenTimerThresholdMinutes(schedule, startDateKey, isAbsent);
+    const thresholdMinutes = getForgottenTimerThresholdMinutes(schedule, startDateKey, workingDayOptions);
     if (elapsedMs > thresholdMinutes * 60_000) {
       const message = buildForgottenTimerMessage({ startedAt: entry.startedAt, now, timeZone });
       reminders.push({
@@ -676,7 +628,7 @@ export function evaluateEmployeeReminders(input: EvaluateEmployeeRemindersInput)
 
   // 3. Podsumowanie tygodnia („podsumowanie tygodnia”)
   if (schedule && localNow.hour >= WEEKLY_SUMMARY_TRIGGER_HOUR) {
-    const weekSummary = getWeeklyScheduleSummary(schedule, today, isAbsent);
+    const weekSummary = getWeeklyScheduleSummary(schedule, today, workingDayOptions);
     if (weekSummary.lastWorkingDay === today && weekSummary.scheduledMinutes > 0) {
       const weekStart = localStartOfDayUtc(weekSummary.weekDates[0]!, timeZone);
       const weekEndExclusive = localStartOfDayUtc(addDaysToLocalDate(weekSummary.weekDates[6]!, 1), timeZone);

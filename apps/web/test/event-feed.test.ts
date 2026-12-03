@@ -7,6 +7,7 @@ import { createFakeCore } from "@monorise-team/testing";
 import { TIMOTIME_PERMISSIONS } from "@timotime/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Caller } from "@/server/auth";
+import { getCompanyDayOffDates, invalidateCompanyCalendarCache } from "@/server/company-calendar";
 import { config } from "@/server/config";
 import { resetMachineCoreTokenCache } from "@/server/core";
 import {
@@ -137,11 +138,13 @@ const originalEnv = { ...process.env };
 beforeEach(() => {
   process.env = { ...originalEnv };
   permissionsModule.invalidatePermissionCache();
+  invalidateCompanyCalendarCache();
   resetMachineCoreTokenCache();
 });
 
 afterEach(() => {
   process.env = { ...originalEnv };
+  invalidateCompanyCalendarCache();
   vi.restoreAllMocks();
 });
 
@@ -231,6 +234,59 @@ describe("odbiór zdarzeń z kanału Core (event-feed)", () => {
       permissionsModule.assertTimePermission(piotrCaller, TIMOTIME_PERMISSIONS.keys["entries.read_own"]),
     ).resolves.toBeDefined();
     expect(fakeCore.calls.permissionSnapshot).toBe(3);
+  });
+
+  it("po zdarzeniu organization.calendar.updated unieważnia cache kalendarza tylko dla wskazanej firmy i roku", async () => {
+    process.env.CORE_AUTH_URL = FAKE_CORE_URL;
+    process.env.CORE_API_URL = FAKE_CORE_URL;
+
+    const fakeCore = await createFakeCore({
+      issuer: FAKE_CORE_URL,
+      coreApiUrl: FAKE_CORE_URL,
+      products: [
+        {
+          key: "timotime",
+          clientId: CLIENT_ID,
+          clientSecret: CLIENT_SECRET,
+          scopes: [
+            CORE_PERMISSIONS_REGISTER_SCOPE,
+            CORE_PERMISSIONS_READ_SCOPE,
+            CORE_DIRECTORY_READ_SCOPE,
+            CORE_EVENTS_READ_SCOPE,
+            CORE_NOTIFICATIONS_SEND_SCOPE,
+          ],
+        },
+      ],
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(fakeCore.fetch as typeof fetch);
+
+    const acme = fakeCore.organization({ name: "Acme", domain: "acme.test" });
+    acme.grantEntitlement("timotime");
+
+    // 1. Zapamiętujemy kalendarze 2026 i 2027
+    const before2026 = await getCompanyDayOffDates({ organizationId: acme.id, year: 2026 });
+    const before2027 = await getCompanyDayOffDates({ organizationId: acme.id, year: 2027 });
+    expect(before2026.has("2026-08-14")).toBe(false);
+    expect(before2027.has("2027-01-01")).toBe(true);
+    expect(fakeCore.calls.directoryCalendar).toBe(2);
+
+    // 2. Firma dodaje dzień wolny w 2026 i Core emituje organization.calendar.updated { year: 2026 }
+    acme.addDayOff({ date: "2026-08-14", name: "Dzień wolny za 15 sierpnia" });
+    acme.emitCalendarUpdated(2026);
+
+    const db = createFakeEventDb();
+    const poller = createCoreEventPoller({ db });
+    const summary = await poller.runOnce();
+    expect(summary).toMatchObject({ processed: 1, duplicate: 0, ignored: 0, cursor: "1", caughtUp: true });
+
+    // 3. Odczyt 2026 odświeża kalendarz z Core, a 2027 nadal korzysta z pamięci podręcznej
+    const after2026 = await getCompanyDayOffDates({ organizationId: acme.id, year: 2026 });
+    expect(after2026.has("2026-08-14")).toBe(true);
+    expect(fakeCore.calls.directoryCalendar).toBe(3);
+
+    const after2027 = await getCompanyDayOffDates({ organizationId: acme.id, year: 2027 });
+    expect(after2027.has("2027-01-01")).toBe(true);
+    expect(fakeCore.calls.directoryCalendar).toBe(3);
   });
 
   it("obsługuje duplikat zdarzenia o tym samym id dokładnie raz", async () => {
