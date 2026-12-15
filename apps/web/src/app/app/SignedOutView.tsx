@@ -1,8 +1,8 @@
 "use client";
 
 import type { Me } from "@timotime/client";
-import { AppBackdrop, Banner, Button, Card, Skeleton } from "@monorise-team/ui";
-import { Clock, LogOut, RefreshCw } from "lucide-react";
+import { AppBackdrop, Banner, Button, Card, ProductIcon, Skeleton } from "@monorise-team/ui";
+import { LogOut, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 function CenteredCardLayout({ children }: { children: ReactNode }) {
@@ -12,7 +12,7 @@ function CenteredCardLayout({ children }: { children: ReactNode }) {
       <main className="flex min-h-dvh items-center justify-center p-6">
         <Card surface="float" className="mr-enter flex w-full max-w-md flex-col gap-4 p-8">
           <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-text-secondary uppercase">
-            <Clock className="size-4 text-accent" aria-hidden />
+            <ProductIcon product="timotime" size={20} alt="" />
             TimoTime
           </div>
           {children}
