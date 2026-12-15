@@ -8,7 +8,7 @@ import {
   type TimeEntry,
   type TimeEntryKind,
 } from "@timotime/client";
-import { ThemeProvider, ToastProvider, useToast } from "@monorise-team/ui";
+import { productThemes, ThemeProvider, ToastProvider, useToast } from "@monorise-team/ui";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { currentWeekRange, groupEntriesByDay, todayRange } from "@/lib/time-format";
 import { AppearanceView } from "./AppearanceView";
@@ -54,7 +54,7 @@ function getEmptySnapshot(): string {
 /** Aplikacja TimoTime w przeglądarce: sesja BFF w ciasteczku HttpOnly, to samo API `/api/v1`. */
 export function TimeTrackerApp() {
   return (
-    <ThemeProvider>
+    <ThemeProvider defaultTheme={productThemes.timotime}>
       <ToastProvider>
         <TimeTrackerContent />
       </ToastProvider>

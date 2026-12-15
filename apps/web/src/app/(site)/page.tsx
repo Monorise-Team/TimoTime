@@ -1,4 +1,4 @@
-import { AppBackdrop, Badge, Button, Card } from "@monorise-team/ui";
+import { AppBackdrop, Badge, Button, Card, ProductIcon } from "@monorise-team/ui";
 import { Clock, Coffee, MonitorSmartphone, Smartphone } from "lucide-react";
 
 const APP_URL = process.env.TIMOTIME_APP_URL ?? "https://timo-time.monorise.studio";
@@ -32,9 +32,7 @@ export default function ProductPage() {
       <AppBackdrop />
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
         <a href="/" className="flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-          <span className="mr-glow flex size-8 items-center justify-center rounded-xl bg-accent text-accent-fg">
-            <Clock className="size-4" aria-hidden />
-          </span>
+          <ProductIcon product="timotime" size={32} alt="" className="mr-glow rounded-xl" />
           TimoTime
         </a>
         <Button asChild variant="primary" size="md" className="rounded-full">
