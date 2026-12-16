@@ -226,4 +226,70 @@ describe("Separacja firm w bazie danych (checkTenantIsolation, ADR-0037)", () =>
 
     expect(result.passed, formatViolations(result.violations)).toBe(true);
   });
+
+  it("task_time_daily_totals (withTeamScope EMPLOYEES): ten sam employeeId nie ujawnia sum firmy A firmie B", async () => {
+    const db = getDb();
+    const sharedTargetEmployeeId = uuidv7();
+
+    const result = await checkTenantIsolation({
+      seedAsTenant: async (tenantId) => {
+        await withEventSync(db, tenantId, (tx) =>
+          tx.taskTimeDailyTotal.create({
+            data: {
+              organizationId: tenantId,
+              employeeId: sharedTargetEmployeeId,
+              workDate: "2026-12-16",
+              minutes: 410,
+              resourceVersion: 1,
+            },
+          }),
+        );
+      },
+      readAsTenant: async (tenantId) => {
+        const manager: Actor = { organizationId: tenantId, accountId: uuidv7() };
+        return withTeamScope(db, manager, { type: "EMPLOYEES", employeeIds: [sharedTargetEmployeeId] }, (tx) =>
+          tx.taskTimeDailyTotal.findMany(),
+        );
+      },
+      cleanup: async ({ tenantAId, tenantBId }) => {
+        for (const tenantId of [tenantAId, tenantBId]) {
+          await withEventSync(db, tenantId, (tx) => tx.taskTimeDailyTotal.deleteMany({}));
+        }
+      },
+    });
+
+    expect(result.passed, formatViolations(result.violations)).toBe(true);
+  });
+
+  it("report_email_subscriptions (withUser): osoba z firmy B nie widzi ustawień e-maili firmy A", async () => {
+    const db = getDb();
+    const actors = new Map<string, Actor>();
+    const actorFor = (tenantId: string): Actor => {
+      let actor = actors.get(tenantId);
+      if (!actor) {
+        actor = { organizationId: tenantId, accountId: uuidv7() };
+        actors.set(tenantId, actor);
+      }
+      return actor;
+    };
+
+    const result = await checkTenantIsolation({
+      seedAsTenant: async (tenantId) => {
+        const actor = actorFor(tenantId);
+        await withUser(db, actor, (tx) =>
+          tx.reportEmailSubscription.create({
+            data: { organizationId: tenantId, accountId: actor.accountId, frequency: "WEEKLY", weekday: 1 },
+          }),
+        );
+      },
+      readAsTenant: async (tenantId) => withUser(db, actorFor(tenantId), (tx) => tx.reportEmailSubscription.findMany()),
+      cleanup: async ({ tenantAId, tenantBId }) => {
+        for (const tenantId of [tenantAId, tenantBId]) {
+          await withUser(db, actorFor(tenantId), (tx) => tx.reportEmailSubscription.deleteMany({}));
+        }
+      },
+    });
+
+    expect(result.passed, formatViolations(result.violations)).toBe(true);
+  });
 });

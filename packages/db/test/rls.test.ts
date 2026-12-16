@@ -1,5 +1,13 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { createDb, uuidv7, withEventSync, withTeamScope, withUser, type Actor } from "../src/index.js";
+import {
+  createDb,
+  uuidv7,
+  withEventSync,
+  withReportScheduler,
+  withTeamScope,
+  withUser,
+  type Actor,
+} from "../src/index.js";
 
 // Rola aplikacji (timo_time_app): RLS obowiązuje ją zawsze. Lokalnie: pnpm db:up && pnpm db:migrate.
 const url =
@@ -37,6 +45,10 @@ afterAll(async () => {
   }
   for (const orgId of [acme, globex]) {
     await withEventSync(db, orgId, (tx) => tx.employeeAbsence.deleteMany({}));
+    await withEventSync(db, orgId, (tx) => tx.taskTimeDailyTotal.deleteMany({}));
+  }
+  for (const actor of [anna, jan, celina]) {
+    await withUser(db, actor, (tx) => tx.reportEmailSubscription.deleteMany({}));
   }
   await db.session.deleteMany({ where: { organizationId: { in: [acme, globex] } } });
   await db.$disconnect();
@@ -249,5 +261,129 @@ describe("RLS: nieobecności z HiraHR (employee_absences)", () => {
 
     // Odrzuca niepoprawny UUID firmy
     await expect(withEventSync(db, "nie-uuid", (tx) => tx.employeeAbsence.findMany())).rejects.toThrow(/UUID/);
+  });
+});
+
+describe("RLS: dzienne sumy czasu na zadaniach z KivoTasks (task_time_daily_totals, ADR-0115)", () => {
+  const total = (organizationId: string, employeeId: string, minutes = 410) => ({
+    organizationId,
+    employeeId,
+    workDate: "2026-12-16",
+    minutes,
+    resourceVersion: 1,
+  });
+
+  it("zapisuje sumy tylko w withEventSync własnej firmy, a czyta je w zakresie zespołu", async () => {
+    await withEventSync(db, acme, (tx) => tx.taskTimeDailyTotal.create({ data: total(acme, annaEmployeeId) }));
+    await withEventSync(db, globex, (tx) => tx.taskTimeDailyTotal.create({ data: total(globex, celinaEmployeeId) }));
+
+    // Zapis dla innej firmy, zapis w withUser i wartości spoza zakresu są odrzucane
+    await expect(
+      withEventSync(db, acme, (tx) => tx.taskTimeDailyTotal.create({ data: total(globex, uuidv7()) })),
+    ).rejects.toThrow();
+    await expect(
+      withUser(db, anna, (tx) => tx.taskTimeDailyTotal.create({ data: total(acme, piotrEmployeeId) })),
+    ).rejects.toThrow();
+    await expect(
+      withEventSync(db, acme, (tx) => tx.taskTimeDailyTotal.create({ data: total(acme, janEmployeeId, 1441) })),
+    ).rejects.toThrow();
+    await expect(
+      withEventSync(db, acme, (tx) =>
+        tx.taskTimeDailyTotal.create({ data: { ...total(acme, janEmployeeId), workDate: "16.12.2026" } }),
+      ),
+    ).rejects.toThrow();
+
+    // Zakres zespołu: ALL widzi firmę, EMPLOYEES tylko wskazane osoby, withUser i brak kontekstu nic
+    expect(
+      await withTeamScope(db, jan, { type: "ALL" }, (tx) =>
+        tx.taskTimeDailyTotal.count({ where: { organizationId: acme } }),
+      ),
+    ).toBe(1);
+    expect(
+      await withTeamScope(db, jan, { type: "EMPLOYEES", employeeIds: [piotrEmployeeId] }, (tx) =>
+        tx.taskTimeDailyTotal.count(),
+      ),
+    ).toBe(0);
+    expect(
+      await withTeamScope(db, anna, { type: "EMPLOYEES", employeeIds: [annaEmployeeId] }, (tx) =>
+        tx.taskTimeDailyTotal.findMany({ select: { minutes: true } }),
+      ),
+    ).toEqual([{ minutes: 410 }]);
+    expect(await withUser(db, anna, (tx) => tx.taskTimeDailyTotal.count())).toBe(0);
+    expect(await db.taskTimeDailyTotal.count()).toBe(0);
+    expect(await withTeamScope(db, celina, { type: "ALL" }, (tx) => tx.taskTimeDailyTotal.count())).toBe(1);
+  });
+});
+
+describe("RLS: ustawienia e-maila z raportem (report_email_subscriptions, ADR-0115)", () => {
+  it("osoba widzi i zmienia tylko swoje ustawienie, a harmonogram czyta wszystkie i zmienia tylko okres wysyłki", async () => {
+    await withUser(db, jan, (tx) =>
+      tx.reportEmailSubscription.create({
+        data: { organizationId: acme, accountId: jan.accountId, frequency: "WEEKLY", weekday: 1 },
+      }),
+    );
+    await withUser(db, celina, (tx) =>
+      tx.reportEmailSubscription.create({
+        data: { organizationId: globex, accountId: celina.accountId, frequency: "MONTHLY", monthDay: 1 },
+      }),
+    );
+
+    // Anna z tej samej firmy nie widzi ustawienia Jana i nie zapisze ustawienia za Jana
+    expect(await withUser(db, anna, (tx) => tx.reportEmailSubscription.count())).toBe(0);
+    await expect(
+      withUser(db, anna, (tx) =>
+        tx.reportEmailSubscription.create({
+          data: { organizationId: acme, accountId: jan.accountId, frequency: "WEEKLY", weekday: 5 },
+        }),
+      ),
+    ).rejects.toThrow();
+    expect(await withUser(db, jan, (tx) => tx.reportEmailSubscription.count())).toBe(1);
+    expect(await withTeamScope(db, jan, { type: "ALL" }, (tx) => tx.reportEmailSubscription.count())).toBe(1);
+
+    // CHECK: dzień tygodnia tylko przy WEEKLY, dzień miesiąca 1–28 tylko przy MONTHLY
+    for (const data of [
+      { frequency: "WEEKLY" as const, weekday: 8 },
+      { frequency: "WEEKLY" as const, weekday: 1, monthDay: 1 },
+      { frequency: "MONTHLY" as const, monthDay: 29 },
+      { frequency: "MONTHLY" as const },
+    ]) {
+      await expect(
+        withUser(db, anna, (tx) =>
+          tx.reportEmailSubscription.create({ data: { organizationId: acme, accountId: anna.accountId, ...data } }),
+        ),
+      ).rejects.toThrow();
+    }
+
+    // Harmonogram widzi ustawienia obu firm i zapisuje okres wysyłki, ale nie zmieni częstotliwości i nie doda wiersza
+    const seen = await withReportScheduler(db, (tx) =>
+      tx.reportEmailSubscription.findMany({ where: { organizationId: { in: [acme, globex] } } }),
+    );
+    expect(seen).toHaveLength(2);
+    await withReportScheduler(db, (tx) =>
+      tx.reportEmailSubscription.update({
+        where: { organizationId_accountId: { organizationId: acme, accountId: jan.accountId } },
+        data: { lastSentPeriod: "2026-W51" },
+      }),
+    );
+    expect(
+      await withUser(db, jan, (tx) => tx.reportEmailSubscription.findMany({ select: { lastSentPeriod: true } })),
+    ).toEqual([{ lastSentPeriod: "2026-W51" }]);
+    await expect(
+      withReportScheduler(db, (tx) =>
+        tx.reportEmailSubscription.update({
+          where: { organizationId_accountId: { organizationId: acme, accountId: jan.accountId } },
+          data: { weekday: 3 },
+        }),
+      ),
+    ).rejects.toThrow(/okres ostatniej wysyłki/);
+    await expect(
+      withReportScheduler(db, (tx) =>
+        tx.reportEmailSubscription.create({
+          data: { organizationId: acme, accountId: anna.accountId, frequency: "WEEKLY", weekday: 1 },
+        }),
+      ),
+    ).rejects.toThrow();
+    expect(await withReportScheduler(db, (tx) => tx.taskTimeDailyTotal.count())).toBe(0);
+    expect(await db.reportEmailSubscription.count()).toBe(0);
   });
 });

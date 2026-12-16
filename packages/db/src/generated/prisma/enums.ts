@@ -17,3 +17,11 @@ export const TimeEntryKind = {
 } as const
 
 export type TimeEntryKind = (typeof TimeEntryKind)[keyof typeof TimeEntryKind]
+
+
+export const ReportEmailFrequency = {
+  WEEKLY: 'WEEKLY',
+  MONTHLY: 'MONTHLY'
+} as const
+
+export type ReportEmailFrequency = (typeof ReportEmailFrequency)[keyof typeof ReportEmailFrequency]

@@ -11,6 +11,7 @@ export const TIMOTIME_PERMISSIONS = definePermissions("timotime", {
   "entries.approve": "Zatwierdzanie i odrzucanie poprawek wpisów czasu pracy",
   "leave.approve": "Zatwierdzanie i odrzucanie wniosków urlopowych",
   "reports.export": "Eksport raportów czasu pracy",
+  "reports.reconciliation": "Raport obecności i czasu na zadaniach w zakresie uprawnień",
 });
 
 export const TIMOTIME_PERMISSION_MANIFEST = TIMOTIME_PERMISSIONS.manifest;
@@ -45,6 +46,7 @@ export const TIMOTIME_ROLE_TEMPLATES = [
       TIMOTIME_PERMISSIONS.keys["entries.approve"],
       TIMOTIME_PERMISSIONS.keys["leave.approve"],
       TIMOTIME_PERMISSIONS.keys["reports.export"],
+      TIMOTIME_PERMISSIONS.keys["reports.reconciliation"],
     ],
   },
 ] as const satisfies readonly TimotimeRoleTemplate[];

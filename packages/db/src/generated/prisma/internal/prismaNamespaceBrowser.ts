@@ -56,7 +56,9 @@ export const ModelName = {
   EventFeedCursor: 'EventFeedCursor',
   ProcessedEvent: 'ProcessedEvent',
   EventResourceVersion: 'EventResourceVersion',
-  EmployeeAbsence: 'EmployeeAbsence'
+  EmployeeAbsence: 'EmployeeAbsence',
+  TaskTimeDailyTotal: 'TaskTimeDailyTotal',
+  ReportEmailSubscription: 'ReportEmailSubscription'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -145,6 +147,33 @@ export const EmployeeAbsenceScalarFieldEnum = {
 } as const
 
 export type EmployeeAbsenceScalarFieldEnum = (typeof EmployeeAbsenceScalarFieldEnum)[keyof typeof EmployeeAbsenceScalarFieldEnum]
+
+
+export const TaskTimeDailyTotalScalarFieldEnum = {
+  organizationId: 'organizationId',
+  employeeId: 'employeeId',
+  workDate: 'workDate',
+  minutes: 'minutes',
+  resourceVersion: 'resourceVersion',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TaskTimeDailyTotalScalarFieldEnum = (typeof TaskTimeDailyTotalScalarFieldEnum)[keyof typeof TaskTimeDailyTotalScalarFieldEnum]
+
+
+export const ReportEmailSubscriptionScalarFieldEnum = {
+  organizationId: 'organizationId',
+  accountId: 'accountId',
+  frequency: 'frequency',
+  weekday: 'weekday',
+  monthDay: 'monthDay',
+  lastSentPeriod: 'lastSentPeriod',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ReportEmailSubscriptionScalarFieldEnum = (typeof ReportEmailSubscriptionScalarFieldEnum)[keyof typeof ReportEmailSubscriptionScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -402,7 +402,9 @@ export const ModelName = {
   EventFeedCursor: 'EventFeedCursor',
   ProcessedEvent: 'ProcessedEvent',
   EventResourceVersion: 'EventResourceVersion',
-  EmployeeAbsence: 'EmployeeAbsence'
+  EmployeeAbsence: 'EmployeeAbsence',
+  TaskTimeDailyTotal: 'TaskTimeDailyTotal',
+  ReportEmailSubscription: 'ReportEmailSubscription'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -418,7 +420,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "session" | "timeEntry" | "eventFeedCursor" | "processedEvent" | "eventResourceVersion" | "employeeAbsence"
+    modelProps: "session" | "timeEntry" | "eventFeedCursor" | "processedEvent" | "eventResourceVersion" | "employeeAbsence" | "taskTimeDailyTotal" | "reportEmailSubscription"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -866,6 +868,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    TaskTimeDailyTotal: {
+      payload: Prisma.$TaskTimeDailyTotalPayload<ExtArgs>
+      fields: Prisma.TaskTimeDailyTotalFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TaskTimeDailyTotalFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TaskTimeDailyTotalFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>
+        }
+        findFirst: {
+          args: Prisma.TaskTimeDailyTotalFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TaskTimeDailyTotalFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>
+        }
+        findMany: {
+          args: Prisma.TaskTimeDailyTotalFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>[]
+        }
+        create: {
+          args: Prisma.TaskTimeDailyTotalCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>
+        }
+        createMany: {
+          args: Prisma.TaskTimeDailyTotalCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TaskTimeDailyTotalCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>[]
+        }
+        delete: {
+          args: Prisma.TaskTimeDailyTotalDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>
+        }
+        update: {
+          args: Prisma.TaskTimeDailyTotalUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>
+        }
+        deleteMany: {
+          args: Prisma.TaskTimeDailyTotalDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TaskTimeDailyTotalUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TaskTimeDailyTotalUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>[]
+        }
+        upsert: {
+          args: Prisma.TaskTimeDailyTotalUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskTimeDailyTotalPayload>
+        }
+        aggregate: {
+          args: Prisma.TaskTimeDailyTotalAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTaskTimeDailyTotal>
+        }
+        groupBy: {
+          args: Prisma.TaskTimeDailyTotalGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskTimeDailyTotalGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TaskTimeDailyTotalCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskTimeDailyTotalCountAggregateOutputType> | number
+        }
+      }
+    }
+    ReportEmailSubscription: {
+      payload: Prisma.$ReportEmailSubscriptionPayload<ExtArgs>
+      fields: Prisma.ReportEmailSubscriptionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ReportEmailSubscriptionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ReportEmailSubscriptionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>
+        }
+        findFirst: {
+          args: Prisma.ReportEmailSubscriptionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ReportEmailSubscriptionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>
+        }
+        findMany: {
+          args: Prisma.ReportEmailSubscriptionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>[]
+        }
+        create: {
+          args: Prisma.ReportEmailSubscriptionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>
+        }
+        createMany: {
+          args: Prisma.ReportEmailSubscriptionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ReportEmailSubscriptionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>[]
+        }
+        delete: {
+          args: Prisma.ReportEmailSubscriptionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>
+        }
+        update: {
+          args: Prisma.ReportEmailSubscriptionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>
+        }
+        deleteMany: {
+          args: Prisma.ReportEmailSubscriptionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ReportEmailSubscriptionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ReportEmailSubscriptionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>[]
+        }
+        upsert: {
+          args: Prisma.ReportEmailSubscriptionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ReportEmailSubscriptionPayload>
+        }
+        aggregate: {
+          args: Prisma.ReportEmailSubscriptionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateReportEmailSubscription>
+        }
+        groupBy: {
+          args: Prisma.ReportEmailSubscriptionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ReportEmailSubscriptionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ReportEmailSubscriptionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ReportEmailSubscriptionCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -977,6 +1127,33 @@ export const EmployeeAbsenceScalarFieldEnum = {
 export type EmployeeAbsenceScalarFieldEnum = (typeof EmployeeAbsenceScalarFieldEnum)[keyof typeof EmployeeAbsenceScalarFieldEnum]
 
 
+export const TaskTimeDailyTotalScalarFieldEnum = {
+  organizationId: 'organizationId',
+  employeeId: 'employeeId',
+  workDate: 'workDate',
+  minutes: 'minutes',
+  resourceVersion: 'resourceVersion',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TaskTimeDailyTotalScalarFieldEnum = (typeof TaskTimeDailyTotalScalarFieldEnum)[keyof typeof TaskTimeDailyTotalScalarFieldEnum]
+
+
+export const ReportEmailSubscriptionScalarFieldEnum = {
+  organizationId: 'organizationId',
+  accountId: 'accountId',
+  frequency: 'frequency',
+  weekday: 'weekday',
+  monthDay: 'monthDay',
+  lastSentPeriod: 'lastSentPeriod',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ReportEmailSubscriptionScalarFieldEnum = (typeof ReportEmailSubscriptionScalarFieldEnum)[keyof typeof ReportEmailSubscriptionScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -1060,6 +1237,20 @@ export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'In
  * Reference to a field of type 'Int[]'
  */
 export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ReportEmailFrequency'
+ */
+export type EnumReportEmailFrequencyFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ReportEmailFrequency'>
+    
+
+
+/**
+ * Reference to a field of type 'ReportEmailFrequency[]'
+ */
+export type ListEnumReportEmailFrequencyFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ReportEmailFrequency[]'>
     
 
 
@@ -1233,6 +1424,8 @@ export type GlobalOmitConfig = {
   processedEvent?: Prisma.ProcessedEventOmit
   eventResourceVersion?: Prisma.EventResourceVersionOmit
   employeeAbsence?: Prisma.EmployeeAbsenceOmit
+  taskTimeDailyTotal?: Prisma.TaskTimeDailyTotalOmit
+  reportEmailSubscription?: Prisma.ReportEmailSubscriptionOmit
 }
 
 /* Types for Logging */

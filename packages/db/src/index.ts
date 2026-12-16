@@ -91,6 +91,20 @@ export async function applyEventSyncScope(tx: Pick<Tx, "$executeRaw">, organizat
 }
 
 /**
+ * Harmonogram e-maili z raportem obecności i czasu na zadaniach (ADR-0115). Czyści firmę i osobę w transakcji
+ * i ustawia `app.report_scheduler = 'true'`, więc RLS pozwala tylko odczytać ustawienia e-maili wszystkich firm
+ * i zmienić okres ostatniej wysyłki (wyzwalacz blokuje resztę kolumn). Inne tabele domenowe są wtedy niewidoczne.
+ */
+export async function withReportScheduler<T>(db: PrismaClient, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.organization_id', '', true),
+                                set_config('app.account_id', '', true),
+                                set_config('app.report_scheduler', 'true', true)`;
+    return fn(tx);
+  });
+}
+
+/**
  * Otwiera transakcję synchronizacji zdarzeń dla wskazanej firmy (polityka RLS `absences_event_sync_isolation`).
  * Umożliwia odczyt i zapis nieobecności wyłącznie w obrębie jednej firmy.
  */
