@@ -5,6 +5,8 @@ import {
   createEventFeedPoller,
   defineEventCatalog,
   hirahrEvents,
+  kivotasksEmployeeDayResourceId,
+  kivotasksEvents,
   type EventConsumer,
   type EventFeedPoller,
   type FeedPage,
@@ -23,9 +25,21 @@ const CORE_EVENT_CONSUMER_NAME = "timotime";
 const CORE_FEED_CURSOR_ID = "core";
 const DEFAULT_FEED_LIMIT = 100;
 const ABSENCE_RESOURCE_TYPE = "absence";
+const EMPLOYEE_DAY_RESOURCE_TYPE = "employee_day";
 
-/** Połączony katalog zdarzeń odbieranych z kanału Core: Core oraz HiraHR (K-05, ADR-0105). */
-const TIMOTIME_EVENT_CATALOG = defineEventCatalog([...coreEvents.definitions, ...hirahrEvents.definitions]);
+/**
+ * Połączony katalog zdarzeń odbieranych z kanału Core: Core, HiraHR (K-05, ADR-0105) oraz dzienne sumy czasu
+ * na zadaniach z KivoTasks (K-10, ADR-0115).
+ */
+const TIMOTIME_EVENT_CATALOG = defineEventCatalog([
+  ...coreEvents.definitions,
+  ...hirahrEvents.definitions,
+  ...kivotasksEvents.definitions,
+]);
+
+interface TaskTimeDailyTotalKey {
+  organizationId_employeeId_workDate: { organizationId: string; employeeId: string; workDate: string };
+}
 
 /** Minimalny podzbiór klienta transakcji potrzebny odbiorcy zdarzeń (ułatwia wstrzyknięcie atrapy w testach). */
 export interface EventFeedTx {
@@ -86,6 +100,23 @@ export interface EventFeedTx {
       };
     }): Promise<unknown>;
     deleteMany(args: { where: { organizationId: string; resourceId: string } }): Promise<unknown>;
+  };
+  taskTimeDailyTotal?: {
+    findUnique(args: {
+      where: TaskTimeDailyTotalKey;
+      select: { resourceVersion: true };
+    }): Promise<{ resourceVersion: number } | null>;
+    upsert(args: {
+      where: TaskTimeDailyTotalKey;
+      create: {
+        organizationId: string;
+        employeeId: string;
+        workDate: string;
+        minutes: number;
+        resourceVersion: number;
+      };
+      update: { minutes: number; resourceVersion: number };
+    }): Promise<unknown>;
   };
 }
 
@@ -149,13 +180,25 @@ function requireAbsenceTxStores(tx: EventFeedTx): {
 
 type AbsenceTxStores = ReturnType<typeof requireAbsenceTxStores>;
 
+function requireTaskTimeTxStores(tx: EventFeedTx): {
+  $executeRaw: Tx["$executeRaw"];
+  taskTimeDailyTotal: NonNullable<EventFeedTx["taskTimeDailyTotal"]>;
+} {
+  if (!tx.$executeRaw || !tx.taskTimeDailyTotal) {
+    throw new Error("Klient transakcji kanału zdarzeń nie udostępnia tabeli dziennych sum czasu na zadaniach");
+  }
+  return { $executeRaw: tx.$executeRaw.bind(tx), taskTimeDailyTotal: tx.taskTimeDailyTotal };
+}
+
 /**
  * Tworzy idempotentnego odbiorcę zdarzeń z kanału Core (`@monorise-team/events`):
  * - `organization.permissions.changed`: natychmiast unieważnia pamięć podręczną uprawnień,
  * - `organization.calendar.updated` (ADR-0107): natychmiast unieważnia pamięć podręczną kalendarza dni wolnych firmy,
  * - `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105): synchronizuje
  *   nieobecności w `employee_absences` pod RLS i utrzymuje wersję/tombstone w `event_resource_versions`,
- *   aby spóźnione starsze zdarzenie nigdy nie odtworzyło odwołanej nieobecności.
+ *   aby spóźnione starsze zdarzenie nigdy nie odtworzyło odwołanej nieobecności,
+ * - `kivotasks.time_log.daily_total_changed` (K-10, ADR-0115): zapisuje dzienną sumę czasu osoby na zadaniach
+ *   w `task_time_daily_totals`; wersja zasobu leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej.
  */
 export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
   return createEventConsumer<EventFeedTx, typeof TIMOTIME_EVENT_CATALOG.definitions>({
@@ -305,6 +348,44 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           },
         });
         trackOrganizationForReminders(event.organizationId);
+      },
+      "kivotasks.time_log.daily_total_changed": async (event, { tx }) => {
+        if (!event.organizationId) {
+          throw new Error("Zdarzenie kivotasks.time_log.daily_total_changed wymaga organizationId");
+        }
+        const { employeeId, date, minutes } = event.data;
+        // Zasób musi wskazywać tę samą osobę i ten sam dzień co dane; inaczej zdarzenie pomijamy.
+        if (
+          event.resourceType !== EMPLOYEE_DAY_RESOURCE_TYPE ||
+          event.resourceId !== kivotasksEmployeeDayResourceId(employeeId, date)
+        ) {
+          console.warn("[timotime.events] Pominięto dzienną sumę z KivoTasks z niezgodnym zasobem.");
+          return;
+        }
+        const stores = requireTaskTimeTxStores(tx);
+        await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
+        const lockKey = `task-time-version:${event.organizationId}:${event.resourceId}`;
+        await stores.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`;
+        const key = {
+          organizationId_employeeId_workDate: { organizationId: event.organizationId, employeeId, workDate: date },
+        };
+        const stored = await stores.taskTimeDailyTotal.findUnique({
+          where: key,
+          select: { resourceVersion: true },
+        });
+        if (stored && stored.resourceVersion >= event.resourceVersion) return;
+        // Suma 0 zostaje zapisana: raport pokazuje wtedy dzień pracy bez czasu na zadaniach.
+        await stores.taskTimeDailyTotal.upsert({
+          where: key,
+          create: {
+            organizationId: event.organizationId,
+            employeeId,
+            workDate: date,
+            minutes,
+            resourceVersion: event.resourceVersion,
+          },
+          update: { minutes, resourceVersion: event.resourceVersion },
+        });
       },
     },
   });

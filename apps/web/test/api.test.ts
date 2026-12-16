@@ -278,7 +278,13 @@ describe("API: sesja, Core SDK, uprawnienia i walidacja", () => {
         jobTitle: "Specjalistka logistyki",
       },
       organization: { id: acme.id, name: "Acme" },
-      capabilities: { trackOwnTime: true, viewTeam: false },
+      capabilities: {
+        trackOwnTime: true,
+        viewTeam: false,
+        hasTaskTime: false,
+        viewReconciliation: false,
+        exportReconciliation: false,
+      },
     });
 
     // Po nadaniu roli Kierownik i podbiciu authz_rev pamięć podręczna odświeża capabilities
@@ -291,7 +297,13 @@ describe("API: sesja, Core SDK, uprawnienia i walidacja", () => {
     mockBrowserSession(anna, acme.id, coreApiToken, nextRev);
     const refreshed = await call(me.GET, "/me");
     expect(refreshed.status).toBe(200);
-    expect(refreshed.body.data.capabilities).toEqual({ trackOwnTime: true, viewTeam: true });
+    expect(refreshed.body.data.capabilities).toEqual({
+      trackOwnTime: true,
+      viewTeam: true,
+      hasTaskTime: false,
+      viewReconciliation: false,
+      exportReconciliation: false,
+    });
     expect(fakeCore.calls.permissionSnapshot).toBe(2);
     // Token maszynowy został pobrany raz i użyty ponownie z cache
     expect(fakeCore.calls.token).toBe(1);

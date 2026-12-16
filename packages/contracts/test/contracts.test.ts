@@ -7,8 +7,10 @@ import {
   ERROR_CODES,
   Health,
   Me,
+  ReconciliationQuery,
   resolveEntriesRange,
   StartTimeEntryInput,
+  TaskTimeQuery,
   TeamCurrentList,
   TeamTimeEntriesList,
   TIME_ENTRY_KINDS,
@@ -16,6 +18,7 @@ import {
   TIMOTIME_PERMISSIONS,
   TIMOTIME_ROLE_TEMPLATES,
   TimeEntriesQuery,
+  UpdateReportEmailInput,
 } from "../src/index.js";
 
 /** Minimalny schemat żądania `PUT /core/v1/products/{productKey}/role-templates` zgodny z MonoriseCore. */
@@ -139,9 +142,21 @@ describe("schematy czasu pracy", () => {
       account: { id: "acc-1", email: "jan@acme.test" },
       employee: { id: "emp-1", firstName: "Jan", lastName: "Nowak", fullName: "Jan Nowak", jobTitle: null },
       organization: { id: "org-1", name: "Acme" },
-      capabilities: { trackOwnTime: true, viewTeam: true },
+      capabilities: {
+        trackOwnTime: true,
+        viewTeam: true,
+        hasTaskTime: true,
+        viewReconciliation: true,
+        exportReconciliation: false,
+      },
     });
-    expect(meParsed.capabilities).toEqual({ trackOwnTime: true, viewTeam: true });
+    expect(meParsed.capabilities).toEqual({
+      trackOwnTime: true,
+      viewTeam: true,
+      hasTaskTime: true,
+      viewReconciliation: true,
+      exportReconciliation: false,
+    });
 
     const teamEntry = {
       id: "entry-1",
@@ -193,5 +208,29 @@ describe("schematy czasu pracy", () => {
       error: null,
     });
     expect(healthEnvelope.data.status).toBe("ok");
+  });
+});
+
+describe("czas na zadaniach i raport obecności (K-10, ADR-0115)", () => {
+  it("waliduje przedział dni czasu na zadaniach (najwyżej 31 dni)", () => {
+    expect(TaskTimeQuery.safeParse({ from: "2026-12-01", to: "2026-12-31" }).success).toBe(true);
+    expect(TaskTimeQuery.safeParse({ from: "2026-12-01", to: "2027-01-01" }).success).toBe(false);
+    expect(TaskTimeQuery.safeParse({ from: "2026-12-10", to: "2026-12-09" }).success).toBe(false);
+    expect(TaskTimeQuery.safeParse({ from: "2026-12-01" }).success).toBe(false);
+  });
+
+  it("przyjmuje okres jako tydzień ISO albo miesiąc", () => {
+    expect(ReconciliationQuery.safeParse({ period: "2026-W51" }).success).toBe(true);
+    expect(ReconciliationQuery.safeParse({ period: "2026-12" }).success).toBe(true);
+    expect(ReconciliationQuery.safeParse({}).success).toBe(true);
+    expect(ReconciliationQuery.safeParse({ period: "2026-12-01" }).success).toBe(false);
+  });
+
+  it("waliduje ustawienie e-maila: dzień tygodnia 1–7 albo dzień miesiąca 1–28", () => {
+    expect(UpdateReportEmailInput.safeParse({ frequency: "WEEKLY", weekday: 7 }).success).toBe(true);
+    expect(UpdateReportEmailInput.safeParse({ frequency: "WEEKLY", weekday: 0 }).success).toBe(false);
+    expect(UpdateReportEmailInput.safeParse({ frequency: "MONTHLY", monthDay: 28 }).success).toBe(true);
+    expect(UpdateReportEmailInput.safeParse({ frequency: "MONTHLY", monthDay: 29 }).success).toBe(false);
+    expect(UpdateReportEmailInput.safeParse({ frequency: "WEEKLY", weekday: 1, monthDay: 3 }).success).toBe(false);
   });
 });

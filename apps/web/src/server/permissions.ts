@@ -58,22 +58,40 @@ function assertProductAccess(snapshot: PermissionSnapshot): void {
   }
 }
 
+/** Czy osoba może oglądać raport obecności i czasu na zadaniach (K-10, ADR-0115) w jakimkolwiek zakresie. */
+export function canViewReconciliation(snapshot: PermissionSnapshot): boolean {
+  return (
+    snapshot.products.includes(TIMOTIME_PERMISSIONS.product) &&
+    scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["reports.reconciliation"]).type !== "NONE"
+  );
+}
+
 /**
  * Wylicza możliwości widoczne w interfejsie (np. pokazanie zakładki Zespół) na podstawie migawki Core.
+ * `hasTaskTime` zależy od danych firmy, nie od migawki, więc dopisuje je `getUserCapabilities`.
  */
-export function capabilitiesFromSnapshot(snapshot: PermissionSnapshot): Capabilities {
+export function capabilitiesFromSnapshot(snapshot: PermissionSnapshot): Omit<Capabilities, "hasTaskTime"> {
+  const viewReconciliation = canViewReconciliation(snapshot);
   return {
     trackOwnTime:
       can(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read_own"]) &&
       can(snapshot, TIMOTIME_PERMISSIONS.keys["entries.write_own"]),
     viewTeam: scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read"]).type !== "NONE",
+    viewReconciliation,
+    exportReconciliation: viewReconciliation && can(snapshot, TIMOTIME_PERMISSIONS.keys["reports.export"]),
   };
 }
 
-/** Zwraca możliwości zalogowanej osoby dla trasy `GET /api/v1/me`. */
-export async function getUserCapabilities(caller: Caller): Promise<Capabilities> {
+/**
+ * Zwraca możliwości zalogowanej osoby dla trasy `GET /api/v1/me`. `hasTaskTime` mówi, czy firma ma już dzienne
+ * sumy czasu na zadaniach z KivoTasks; bez nich interfejs nie pokazuje porównania ani ustawienia e-maila.
+ */
+export async function getUserCapabilities(
+  caller: Caller,
+  hasTaskTime: (caller: Caller) => Promise<boolean>,
+): Promise<Capabilities> {
   const snapshot = await getPermissionSnapshot(caller);
-  return capabilitiesFromSnapshot(snapshot);
+  return { ...capabilitiesFromSnapshot(snapshot), hasTaskTime: await hasTaskTime(caller) };
 }
 
 /**
@@ -93,16 +111,36 @@ export async function assertTimePermission(
   return snapshot;
 }
 
+/** Zakres uprawnienia z migawki Core różny od `NONE` (`ORGANIZATION` albo `LIMITED`). */
+export type GrantedScope = Exclude<AccessScope, { type: "NONE" }>;
+
+/**
+ * Zwraca efektywny zakres wskazanego uprawnienia z zakresem (`ORGANIZATION` albo `LIMITED`).
+ * Brak produktu daje 403 `PRODUCT_ACCESS_REQUIRED`, a zakres `NONE` daje 403 `PERMISSION_DENIED`.
+ */
+export async function assertPermissionScope(
+  caller: Caller,
+  permission: TimotimePermissionKey,
+  deniedMessage: string,
+): Promise<{ scope: GrantedScope; snapshot: PermissionSnapshot }> {
+  const snapshot = await getPermissionSnapshot(caller);
+  assertProductAccess(snapshot);
+  const scope = scopeOf(snapshot, permission);
+  if (scope.type === "NONE") {
+    throw new ApiFailure(403, "PERMISSION_DENIED", deniedMessage);
+  }
+  return { scope, snapshot };
+}
+
 /**
  * Zwraca efektywny zakres uprawnienia `timotime.entries.read` dla widoku kierownika (`ORGANIZATION` albo `LIMITED`).
  * Brak produktu daje 403 `PRODUCT_ACCESS_REQUIRED`, a zakres `NONE` daje 403 `PERMISSION_DENIED`.
  */
-export async function assertTeamReadScope(caller: Caller): Promise<Exclude<AccessScope, { type: "NONE" }>> {
-  const snapshot = await getPermissionSnapshot(caller);
-  assertProductAccess(snapshot);
-  const scope = scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read"]);
-  if (scope.type === "NONE") {
-    throw new ApiFailure(403, "PERMISSION_DENIED", "Brak uprawnienia do podglądu czasu pracy zespołu");
-  }
+export async function assertTeamReadScope(caller: Caller): Promise<GrantedScope> {
+  const { scope } = await assertPermissionScope(
+    caller,
+    TIMOTIME_PERMISSIONS.keys["entries.read"],
+    "Brak uprawnienia do podglądu czasu pracy zespołu",
+  );
   return scope;
 }

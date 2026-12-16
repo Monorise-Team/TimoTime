@@ -77,6 +77,12 @@ export type Health = z.infer<typeof Health>;
 export const Capabilities = z.object({
   trackOwnTime: z.boolean(),
   viewTeam: z.boolean(),
+  /** Firma ma dzienne sumy czasu na zadaniach z KivoTasks (K-10, ADR-0115): pokazujemy porównanie. */
+  hasTaskTime: z.boolean(),
+  /** Osoba ma `timotime.reports.reconciliation` (raport obecności i czasu na zadaniach, ustawienie e-maila). */
+  viewReconciliation: z.boolean(),
+  /** Osoba ma też `timotime.reports.export` (plik CSV raportu). */
+  exportReconciliation: z.boolean(),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
 
@@ -251,5 +257,137 @@ export const TeamTimeEntriesList = z.object({
   to: z.string(),
 });
 export type TeamTimeEntriesList = z.infer<typeof TeamTimeEntriesList>;
+
+// ── Czas na zadaniach z KivoTasks i raport obecności (K-10, ADR-0115) ───────
+
+const DateOnly = z.iso.date();
+const Minutes = z.number().int().min(0);
+
+/** Dzienna suma czasu na zadaniach w KivoTasks (dzień w strefie firmy). */
+export const TaskTimeDay = z.object({
+  date: DateOnly,
+  minutes: Minutes.max(1440),
+});
+export type TaskTimeDay = z.infer<typeof TaskTimeDay>;
+
+/** Zapytanie o własny czas na zadaniach: dni `YYYY-MM-DD` włącznie, najwyżej 31 dni. */
+export const TaskTimeQuery = z
+  .object({
+    from: DateOnly,
+    to: DateOnly,
+  })
+  .superRefine((value, ctx) => {
+    if (value.from > value.to) {
+      ctx.addIssue({ code: "custom", path: ["to"], message: "Data końcowa nie może być wcześniejsza niż początkowa" });
+      return;
+    }
+    const days = (Date.parse(`${value.to}T00:00:00Z`) - Date.parse(`${value.from}T00:00:00Z`)) / 86_400_000 + 1;
+    if (days > MAX_ENTRIES_RANGE_DAYS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["to"],
+        message: `Zakres nie może przekraczać ${MAX_ENTRIES_RANGE_DAYS} dni`,
+      });
+    }
+  });
+export type TaskTimeQuery = z.infer<typeof TaskTimeQuery>;
+
+export const TaskTimeList = z.object({
+  from: DateOnly,
+  to: DateOnly,
+  /** Tylko dni z zapisaną sumą (także 0 po usunięciu wpisów w KivoTasks). */
+  days: z.array(TaskTimeDay),
+});
+export type TaskTimeList = z.infer<typeof TaskTimeList>;
+
+/** Okres raportu: tydzień ISO od poniedziałku (`2026-W51`) albo miesiąc kalendarzowy (`2026-12`). */
+export const RECONCILIATION_PERIOD_REGEX = /^\d{4}-(W\d{2}|\d{2})$/;
+export const RECONCILIATION_PERIOD_TYPES = ["WEEK", "MONTH"] as const;
+export const ReconciliationPeriodType = z.enum(RECONCILIATION_PERIOD_TYPES);
+export type ReconciliationPeriodType = z.infer<typeof ReconciliationPeriodType>;
+
+export const ReconciliationQuery = z.object({
+  /** Domyślnie bieżący tydzień w strefie firmy. */
+  period: z
+    .string()
+    .trim()
+    .regex(RECONCILIATION_PERIOD_REGEX, "Podaj tydzień (np. 2026-W51) albo miesiąc (np. 2026-12)")
+    .optional(),
+});
+export type ReconciliationQuery = z.infer<typeof ReconciliationQuery>;
+
+/**
+ * Oznaczenia dnia w raporcie: praca bez czasu na zadaniach, czas na zadaniach ponad czas pracy
+ * i nieobecność z HiraHR (bez rodzaju). Raport niczego nie ocenia, tylko pokazuje.
+ */
+export const RECONCILIATION_FLAGS = ["WORK_WITHOUT_TASKS", "TASKS_OVER_WORK", "ABSENCE"] as const;
+export const ReconciliationFlag = z.enum(RECONCILIATION_FLAGS);
+export type ReconciliationFlag = z.infer<typeof ReconciliationFlag>;
+
+export const ReconciliationTotals = z.object({
+  /** Czas pracy z TimoTime (`WORK`, `REMOTE`, `BUSINESS_TRIP`, bez `BREAK`). */
+  workMinutes: Minutes,
+  /** Czas na zadaniach z KivoTasks. */
+  taskMinutes: Minutes,
+  /** Czas pracy minus czas na zadaniach (ujemna, gdy na zadaniach zapisano więcej). */
+  differenceMinutes: z.number().int(),
+});
+export type ReconciliationTotals = z.infer<typeof ReconciliationTotals>;
+
+export const ReconciliationDay = ReconciliationTotals.extend({
+  date: DateOnly,
+  flags: z.array(ReconciliationFlag),
+});
+export type ReconciliationDay = z.infer<typeof ReconciliationDay>;
+
+export const ReconciliationPerson = ReconciliationTotals.extend({
+  employee: TeamEmployee,
+  /** Dni okresu z czasem pracy, czasem na zadaniach albo nieobecnością (rosnąco). */
+  days: z.array(ReconciliationDay),
+});
+export type ReconciliationPerson = z.infer<typeof ReconciliationPerson>;
+
+export const ReconciliationReport = z.object({
+  period: z.object({
+    type: ReconciliationPeriodType,
+    key: z.string(),
+    from: DateOnly,
+    to: DateOnly,
+    previousKey: z.string(),
+    nextKey: z.string(),
+  }),
+  timeZone: z.string(),
+  persons: z.array(ReconciliationPerson),
+  totals: ReconciliationTotals,
+});
+export type ReconciliationReport = z.infer<typeof ReconciliationReport>;
+
+export const REPORT_EMAIL_FREQUENCIES = ["WEEKLY", "MONTHLY"] as const;
+export const ReportEmailFrequency = z.enum(REPORT_EMAIL_FREQUENCIES);
+export type ReportEmailFrequency = z.infer<typeof ReportEmailFrequency>;
+
+/** Ustawienie e-maila z linkiem do raportu (o 9:00 w strefie firmy, za poprzedni tydzień albo miesiąc). */
+export const ReportEmailSettings = z.object({
+  frequency: ReportEmailFrequency,
+  /** Dzień tygodnia ISO 1–7 (poniedziałek = 1) przy `WEEKLY`. */
+  weekday: z.number().int().min(1).max(7).nullable(),
+  /** Dzień miesiąca 1–28 przy `MONTHLY`. */
+  monthDay: z.number().int().min(1).max(28).nullable(),
+  /** Okres ostatniego wysłanego e-maila, np. `2026-W51` albo `2026-12`. */
+  lastSentPeriod: z.string().nullable(),
+});
+export type ReportEmailSettings = z.infer<typeof ReportEmailSettings>;
+
+export const UpdateReportEmailInput = z.discriminatedUnion("frequency", [
+  z.strictObject({
+    frequency: z.literal("WEEKLY"),
+    weekday: z.number().int().min(1, "Wybierz dzień tygodnia 1–7").max(7, "Wybierz dzień tygodnia 1–7"),
+  }),
+  z.strictObject({
+    frequency: z.literal("MONTHLY"),
+    monthDay: z.number().int().min(1, "Wybierz dzień miesiąca 1–28").max(28, "Wybierz dzień miesiąca 1–28"),
+  }),
+]);
+export type UpdateReportEmailInput = z.infer<typeof UpdateReportEmailInput>;
 
 export * from "./permissions.js";

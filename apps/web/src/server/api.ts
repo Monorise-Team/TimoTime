@@ -35,10 +35,11 @@ function corsHeaders(request: NextRequest): Record<string, string> {
 }
 
 function respond(request: NextRequest, status: number, body: unknown, headers: Record<string, string> = {}) {
-  return NextResponse.json(body, {
-    status,
-    headers: { "Cache-Control": "no-store", ...corsHeaders(request), ...headers },
-  });
+  const responseHeaders = { "Cache-Control": "no-store", ...corsHeaders(request), ...headers };
+  if (status === 204) {
+    return new NextResponse(null, { status: 204, headers: responseHeaders });
+  }
+  return NextResponse.json(body, { status, headers: responseHeaders });
 }
 
 function toFailure(error: unknown): ApiFailure {
@@ -103,8 +104,9 @@ export interface Context<P> {
 }
 
 /**
- * Obsługa trasy API: identyfikator żądania, odpowiedź `{ data, meta, error }`, zamiana błędów na kody,
- * ochrona przed CSRF dla ciasteczka sesji i nagłówki CORS.
+ * Obsługa trasy API: identyfikator żądania, odpowiedź `{ data, meta, error }` (albo `204` bez treści), zamiana
+ * błędów na kody, ochrona przed CSRF dla ciasteczka sesji i nagłówki CORS. Trasa może też zwrócić gotowy
+ * `Response` (np. plik CSV): wtedy dostaje tylko nagłówki `X-Request-Id` i CORS.
  */
 export function route<P = Record<string, never>>(
   fn: (context: Context<P>) => Promise<unknown>,
@@ -120,6 +122,16 @@ export function route<P = Record<string, never>>(
     try {
       assertSameOrigin(request);
       const data = await fn({ request, params: await context.params, requestId: id, cookies });
+      if (data instanceof Response) {
+        const passthrough =
+          data instanceof NextResponse
+            ? data
+            : new NextResponse(data.body, { status: data.status, headers: new Headers(data.headers) });
+        passthrough.headers.set("X-Request-Id", id);
+        for (const [name, value] of Object.entries(corsHeaders(request))) passthrough.headers.set(name, value);
+        for (const apply of pending) apply(passthrough);
+        return passthrough;
+      }
       const response = respond(request, status, { data: data ?? null, meta: { requestId: id }, error: null });
       for (const apply of pending) apply(response);
       return response;

@@ -109,11 +109,8 @@ export interface OpenApiRequestBodyObject {
 
 export interface OpenApiResponseObject {
   description: string;
-  content?: {
-    "application/json": {
-      schema: { $ref: string };
-    };
-  };
+  /** JSON z odwołaniem do schematu albo plik (np. `text/csv` jako `type: string`). */
+  content?: Record<string, { schema: { $ref: string } | Record<string, unknown> }>;
 }
 
 export interface OpenApiOperation {
@@ -246,6 +243,12 @@ function buildOperation(route: RouteDefinition, idBySchema: ReadonlyMap<z.ZodTyp
     responses["204"] = {
       description: route.responseDescription,
     };
+  } else if (route.binaryResponse) {
+    const content: Record<string, { schema: Record<string, unknown> }> = {};
+    for (const contentType of route.binaryResponse.contentTypes) {
+      content[contentType] = { schema: { type: "string", contentMediaType: contentType } };
+    }
+    responses[String(route.successStatus)] = { description: route.responseDescription, content };
   } else {
     const successSchemaName =
       route.envelope && route.responseSchemaName ? route.responseSchemaName : route.dataSchemaName;

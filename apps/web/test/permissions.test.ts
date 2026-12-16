@@ -202,7 +202,13 @@ describe("uprawnienia z migawki MonoriseCore i pamięć podręczna", () => {
     expect((error as ApiFailure).code).toBe("PRODUCT_ACCESS_REQUIRED");
     expect((error as ApiFailure).message).toBe(PRODUCT_ACCESS_REQUIRED_MESSAGE);
 
-    expect(await getUserCapabilities(caller)).toEqual({ trackOwnTime: false, viewTeam: false });
+    expect(await getUserCapabilities(caller, async () => false)).toEqual({
+      trackOwnTime: false,
+      viewTeam: false,
+      hasTaskTime: false,
+      viewReconciliation: false,
+      exportReconciliation: false,
+    });
   });
 
   it("przepuszcza pracownika z read_own/write_own i odmawia widoku zespołu (NONE -> 403 PERMISSION_DENIED)", async () => {
@@ -212,7 +218,13 @@ describe("uprawnienia z migawki MonoriseCore i pamięć podręczna", () => {
     const caller = makeCaller(acme.id, anna.accountId, anna.employeeId);
     await expect(assertTimePermission(caller, TIMOTIME_PERMISSIONS.keys["entries.read_own"])).resolves.toBeDefined();
     await expect(assertTimePermission(caller, TIMOTIME_PERMISSIONS.keys["entries.write_own"])).resolves.toBeDefined();
-    expect(await getUserCapabilities(caller)).toEqual({ trackOwnTime: true, viewTeam: false });
+    expect(await getUserCapabilities(caller, async () => true)).toEqual({
+      trackOwnTime: true,
+      viewTeam: false,
+      hasTaskTime: true,
+      viewReconciliation: false,
+      exportReconciliation: false,
+    });
 
     const teamError = await assertTeamReadScope(caller).catch((e) => e);
     expect(teamError).toBeInstanceOf(ApiFailure);

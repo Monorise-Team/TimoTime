@@ -214,12 +214,18 @@ describe("odporność serwera TimoTime na krótkie awarie MonoriseCore", () => {
     const response = await call(me.GET, "/me");
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
-      data: { employee: { firstName: string }; capabilities: { trackOwnTime: boolean; viewTeam: boolean } };
+      data: { employee: { firstName: string }; capabilities: Record<string, boolean> };
       error: null;
     };
     expect(body.error).toBeNull();
     expect(body.data.employee.firstName).toBe("Anna");
-    expect(body.data.capabilities).toEqual({ trackOwnTime: true, viewTeam: false });
+    expect(body.data.capabilities).toEqual({
+      trackOwnTime: true,
+      viewTeam: false,
+      hasTaskTime: false,
+      viewReconciliation: false,
+      exportReconciliation: false,
+    });
     expect(fakeCore.calls("permissionSnapshot")).toBe(2);
   });
 
