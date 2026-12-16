@@ -11,6 +11,7 @@ import { resetMachineCoreTokenCache, setCoreRetryForTests } from "@/server/core"
 import {
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_AUDIT_WRITE_SCOPE,
   CORE_NOTIFICATIONS_SEND_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
   CORE_PERMISSIONS_REGISTER_SCOPE,
@@ -86,6 +87,7 @@ describe("buildReminderActionUrl i sendReminderNotification", () => {
             CORE_DIRECTORY_READ_SCOPE,
             CORE_EVENTS_READ_SCOPE,
             CORE_NOTIFICATIONS_SEND_SCOPE,
+            CORE_AUDIT_WRITE_SCOPE,
           ],
         },
       ],
@@ -260,6 +262,7 @@ describe("zadanie przypomnień o czasie pracy (createRemindersRunner + atrapa Co
             CORE_DIRECTORY_READ_SCOPE,
             CORE_EVENTS_READ_SCOPE,
             CORE_NOTIFICATIONS_SEND_SCOPE,
+            CORE_AUDIT_WRITE_SCOPE,
           ],
         },
       ],
