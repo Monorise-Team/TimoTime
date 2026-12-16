@@ -49,3 +49,17 @@ export type EventResourceVersion = Prisma.EventResourceVersionModel
  * Przechowuje wyłącznie identyfikator pracownika i zakres dat (bez rodzaju nieobecności) oraz podlega RLS.
  */
 export type EmployeeAbsence = Prisma.EmployeeAbsenceModel
+/**
+ * Model TaskTimeDailyTotal
+ * Dzienna suma czasu pracownika na zadaniach w KivoTasks (K-10, ADR-0115), ze zdarzenia
+ * `kivotasks.time_log.daily_total_changed`. Zapis tylko w synchronizacji zdarzeń, odczyt w zakresie zespołu
+ * (RLS jak `employee_absences`). `minutes = 0` oznacza, że pracownik nie ma już czasu na zadaniach w tym dniu.
+ */
+export type TaskTimeDailyTotal = Prisma.TaskTimeDailyTotalModel
+/**
+ * Model ReportEmailSubscription
+ * Ustawienie e-maila z raportem „Obecność a czas na zadaniach” (ADR-0115). Brak wiersza oznacza wyłączony e-mail
+ * (domyślnie). Osoba widzi i zmienia tylko swoje ustawienie; harmonogram czyta wszystkie przez
+ * `withReportScheduler` i zapisuje tylko okres ostatniej wysyłki.
+ */
+export type ReportEmailSubscription = Prisma.ReportEmailSubscriptionModel

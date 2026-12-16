@@ -38,7 +38,7 @@ const CoreRegisterRoleTemplatesRequest = z
 describe("manifest uprawnień TimoTime", () => {
   it("spełnia schemat manifestu z @monorise-team/permissions", () => {
     const parsed = permissionManifestSchema.parse(TIMOTIME_PERMISSION_MANIFEST);
-    expect(parsed).toHaveLength(6);
+    expect(parsed).toHaveLength(7);
     expect(TIMOTIME_PERMISSIONS.product).toBe("timotime");
   });
 
@@ -50,6 +50,7 @@ describe("manifest uprawnień TimoTime", () => {
       "timotime.entries.approve",
       "timotime.leave.approve",
       "timotime.reports.export",
+      "timotime.reports.reconciliation",
     ]);
     for (const entry of TIMOTIME_PERMISSION_MANIFEST) {
       expect(entry.key.startsWith("timotime.")).toBe(true);
@@ -99,6 +100,7 @@ describe("gotowe role (szablony) TimoTime", () => {
         "timotime.entries.approve",
         "timotime.leave.approve",
         "timotime.reports.export",
+        "timotime.reports.reconciliation",
       ],
     });
   });
