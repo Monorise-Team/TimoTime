@@ -2,11 +2,12 @@ import { ApiError, type TimeEntry, type TimeEntryKind } from "@timotime/client";
 import type { BadgeTone } from "@monorise-team/ui";
 import { entryDurationMs, formatDuration, formatTime } from "@/lib/time-format";
 
-export type AppView = "my-time" | "team" | "appearance";
+export type AppView = "my-time" | "team" | "reports" | "appearance";
 
 export const VIEW_HASHES: Record<AppView, string> = {
   "my-time": "#moj-czas",
   team: "#zespol",
+  reports: "#raporty",
   appearance: "#wyglad",
 };
 
@@ -46,18 +47,22 @@ export function isAccessDeniedError(error: unknown): error is ApiError {
 }
 
 /**
- * Zamienia fragment adresu (`#moj-czas`, `#zespol`, `#wyglad`) na aktywny widok aplikacji.
- * Nieznany fragment albo `#zespol` bez uprawnienia wraca do widoku „Mój czas”.
+ * Zamienia fragment adresu (`#moj-czas`, `#zespol`, `#raporty`, `#wyglad`) na aktywny widok aplikacji.
+ * Nieznany fragment albo widok bez wymaganego uprawnienia wraca do widoku „Mój czas”.
  */
 export function parseViewFromHash(
   hash: string,
-  capabilities: { canViewTeam: boolean; canTrackOwn?: boolean },
+  capabilities: { canViewTeam: boolean; canViewReports?: boolean; canTrackOwn?: boolean },
 ): AppView {
   const normalized = hash.trim().toLowerCase();
   if (normalized === VIEW_HASHES.appearance) return "appearance";
   if (normalized === VIEW_HASHES.team && capabilities.canViewTeam) return "team";
+  if (normalized === VIEW_HASHES.reports && capabilities.canViewReports) return "reports";
   if (normalized === VIEW_HASHES["my-time"]) return "my-time";
-  if (capabilities.canTrackOwn === false && capabilities.canViewTeam) return "team";
+  if (capabilities.canTrackOwn === false) {
+    if (capabilities.canViewTeam) return "team";
+    if (capabilities.canViewReports) return "reports";
+  }
   return "my-time";
 }
 

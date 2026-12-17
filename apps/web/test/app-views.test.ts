@@ -31,6 +31,16 @@ describe("rozpoznawanie widoku z fragmentu adresu (hash)", () => {
     expect(parseViewFromHash("", { canViewTeam: true, canTrackOwn: false })).toBe("team");
     expect(parseViewFromHash("#moj-czas", { canViewTeam: true, canTrackOwn: false })).toBe("my-time");
   });
+
+  it("otwiera widok Raport tylko przy uprawnieniu i dostępnym czasie na zadaniach", () => {
+    expect(parseViewFromHash("#raporty", { canViewTeam: false, canViewReports: true })).toBe("reports");
+    expect(parseViewFromHash("#RAPORTY", { canViewTeam: false, canViewReports: true })).toBe("reports");
+    expect(parseViewFromHash("#raporty", { canViewTeam: false, canViewReports: false })).toBe("my-time");
+    expect(parseViewFromHash("#raporty", { canViewTeam: true, canViewReports: false, canTrackOwn: false })).toBe(
+      "team",
+    );
+    expect(parseViewFromHash("", { canViewTeam: false, canViewReports: true, canTrackOwn: false })).toBe("reports");
+  });
 });
 
 describe("komunikaty powiadomień po starcie i stopie", () => {
