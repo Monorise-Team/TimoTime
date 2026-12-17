@@ -10,9 +10,10 @@ import {
 } from "@timotime/client";
 import { productThemes, ThemeProvider, ToastProvider, useToast } from "@monorise-team/ui";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { currentWeekRange, groupEntriesByDay, todayRange } from "@/lib/time-format";
+import { currentWeekRange, groupEntriesByDay, localDateKey, todayRange } from "@/lib/time-format";
 import { AppearanceView } from "./AppearanceView";
 import { MyTimeView } from "./MyTimeView";
+import { ReportsView } from "./ReportsView";
 import { LoadErrorView, LoadingView, NoAccessView, SignedOutView } from "./SignedOutView";
 import { TeamView } from "./TeamView";
 import { TimoTimeShell } from "./TimoTimeShell";
@@ -29,6 +30,7 @@ import {
   readClock,
   type AppView,
 } from "./app-views";
+import { parseReportPeriodParam } from "./reconciliation-helpers";
 
 function subscribeLocation(onStoreChange: () => void): () => void {
   window.addEventListener("hashchange", onStoreChange);
@@ -68,6 +70,7 @@ function TimeTrackerContent() {
   const hash = useSyncExternalStore(subscribeLocation, getHashSnapshot, getEmptySnapshot);
   const search = useSyncExternalStore(subscribeLocation, getSearchSnapshot, getEmptySnapshot);
   const deepLink = useMemo(() => parseReminderDeepLink(search), [search]);
+  const reportPeriod = useMemo(() => parseReportPeriodParam(search), [search]);
   const signInHref = useMemo(() => buildSignInHref({ pathname: "/", search, hash }), [search, hash]);
 
   const [me, setMe] = useState<Me | null>(null);
@@ -77,6 +80,8 @@ function TimeTrackerContent() {
   const [current, setCurrent] = useState<TimeEntry | null>(null);
   const [todayEntries, setTodayEntries] = useState<TimeEntry[]>([]);
   const [weekEntries, setWeekEntries] = useState<TimeEntry[]>([]);
+  // `null`: sumy z KivoTasks jeszcze się nie wczytały albo zapytanie się nie udało (wtedy nie pokazujemy „0 min”)
+  const [taskMinutesByDate, setTaskMinutesByDate] = useState<ReadonlyMap<string, number> | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -84,12 +89,29 @@ function TimeTrackerContent() {
   const [nowMs, setNowMs] = useState(0);
   const [teamRefreshSignal, setTeamRefreshSignal] = useState(0);
 
+  const fetchTaskMinutes = useCallback(
+    async (weekRange: { from: string; to: string }): Promise<ReadonlyMap<string, number> | null> => {
+      try {
+        const list = await client.time.taskTime({
+          from: localDateKey(new Date(weekRange.from)),
+          to: localDateKey(new Date(weekRange.to)),
+        });
+        return new Map(list.days.map((day) => [day.date, day.minutes]));
+      } catch {
+        return null;
+      }
+    },
+    [client],
+  );
+
   const fetchAll = useCallback(async () => {
     const profile = await client.session.me();
 
     if (!profile.capabilities.trackOwnTime) {
       let deniedMessage: string | null = null;
-      if (!profile.capabilities.viewTeam) {
+      const hasAnyAccess =
+        profile.capabilities.viewTeam || (profile.capabilities.viewReconciliation && profile.capabilities.hasTaskTime);
+      if (!hasAnyAccess) {
         try {
           await client.time.current();
         } catch (error) {
@@ -107,14 +129,21 @@ function TimeTrackerContent() {
         active: null as TimeEntry | null,
         todayEntries: [] as TimeEntry[],
         weekEntries: [] as TimeEntry[],
+        taskMinutes: new Map<string, number>() as ReadonlyMap<string, number> | null,
       };
     }
 
     try {
-      const [active, todayList, weekList] = await Promise.all([
+      const now = new Date();
+      const today = todayRange(now);
+      const week = currentWeekRange(now);
+      const [active, todayList, weekList, taskMinutes] = await Promise.all([
         client.time.current(),
-        client.time.entries(todayRange()),
-        client.time.entries(currentWeekRange()),
+        client.time.entries(today),
+        client.time.entries(week),
+        profile.capabilities.hasTaskTime
+          ? fetchTaskMinutes(week)
+          : Promise.resolve<ReadonlyMap<string, number>>(new Map()),
       ]);
       return {
         profile,
@@ -122,6 +151,7 @@ function TimeTrackerContent() {
         active,
         todayEntries: todayList.entries,
         weekEntries: weekList.entries,
+        taskMinutes,
       };
     } catch (error) {
       if (isAccessDeniedError(error)) {
@@ -131,24 +161,29 @@ function TimeTrackerContent() {
           active: null as TimeEntry | null,
           todayEntries: [] as TimeEntry[],
           weekEntries: [] as TimeEntry[],
+          taskMinutes: new Map<string, number>() as ReadonlyMap<string, number> | null,
         };
       }
       throw error;
     }
-  }, [client]);
+  }, [client, fetchTaskMinutes]);
 
   const loadTimeData = useCallback(async () => {
-    const [active, todayList, weekList] = await Promise.all([
+    const now = new Date();
+    const week = currentWeekRange(now);
+    const [active, todayList, weekList, taskMinutes] = await Promise.all([
       client.time.current(),
-      client.time.entries(todayRange()),
-      client.time.entries(currentWeekRange()),
+      client.time.entries(todayRange(now)),
+      client.time.entries(week),
+      me?.capabilities.hasTaskTime ? fetchTaskMinutes(week) : Promise.resolve<ReadonlyMap<string, number> | null>(null),
     ]);
     setCurrent(active);
     setTodayEntries(todayList.entries);
     setWeekEntries(weekList.entries);
+    if (taskMinutes !== null) setTaskMinutesByDate(taskMinutes);
     setAccessDeniedMessage(null);
     setNowMs(readClock());
-  }, [client]);
+  }, [client, fetchTaskMinutes, me?.capabilities.hasTaskTime]);
 
   const reload = useCallback(async () => {
     setAuthState("loading");
@@ -161,6 +196,7 @@ function TimeTrackerContent() {
       setCurrent(data.active);
       setTodayEntries(data.todayEntries);
       setWeekEntries(data.weekEntries);
+      if (data.taskMinutes !== null) setTaskMinutesByDate(data.taskMinutes);
       setNowMs(readClock());
       setAuthState("signed-in");
     } catch (error) {
@@ -185,6 +221,7 @@ function TimeTrackerContent() {
       setCurrent(data.active);
       setTodayEntries(data.todayEntries);
       setWeekEntries(data.weekEntries);
+      if (data.taskMinutes !== null) setTaskMinutesByDate(data.taskMinutes);
       setNowMs(readClock());
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -209,6 +246,7 @@ function TimeTrackerContent() {
         setCurrent(data.active);
         setTodayEntries(data.todayEntries);
         setWeekEntries(data.weekEntries);
+        if (data.taskMinutes !== null) setTaskMinutesByDate(data.taskMinutes);
         setNowMs(readClock());
         setAuthState("signed-in");
       },
@@ -301,6 +339,7 @@ function TimeTrackerContent() {
       setCurrent(null);
       setTodayEntries([]);
       setWeekEntries([]);
+      setTaskMinutesByDate(null);
       setAccessDeniedMessage(null);
       setActionError(null);
       setAuthState("signed-out");
@@ -348,6 +387,10 @@ function TimeTrackerContent() {
     navigateTo("team");
   }, [navigateTo]);
 
+  const handleGoToReports = useCallback(() => {
+    navigateTo("reports");
+  }, [navigateTo]);
+
   const todayGroups = useMemo(
     () => (nowMs === 0 ? [] : groupEntriesByDay(todayEntries, nowMs, todayRange(new Date(nowMs)))),
     [todayEntries, nowMs],
@@ -371,8 +414,10 @@ function TimeTrackerContent() {
 
   const canTrackOwn = me.capabilities.trackOwnTime && !accessDeniedMessage;
   const canViewTeam = me.capabilities.viewTeam;
+  const canViewReports = me.capabilities.viewReconciliation && me.capabilities.hasTaskTime;
+  const canExportReports = canViewReports && me.capabilities.exportReconciliation;
 
-  if (!canTrackOwn && !canViewTeam) {
+  if (!canTrackOwn && !canViewTeam && !canViewReports) {
     return (
       <NoAccessView
         me={me}
@@ -384,7 +429,7 @@ function TimeTrackerContent() {
     );
   }
 
-  const activeView = parseViewFromHash(hash, { canViewTeam, canTrackOwn });
+  const activeView = parseViewFromHash(hash, { canViewTeam, canViewReports, canTrackOwn });
 
   return (
     <TimoTimeShell
@@ -393,6 +438,7 @@ function TimeTrackerContent() {
       view={activeView}
       canTrackOwn={canTrackOwn}
       canViewTeam={canViewTeam}
+      canViewReports={canViewReports}
       hasActiveEntry={current !== null}
       busy={busy}
       actionError={actionError}
@@ -407,10 +453,19 @@ function TimeTrackerContent() {
         <AppearanceView />
       ) : activeView === "team" ? (
         <TeamView client={client} onUnauthorized={handleUnauthorized} refreshSignal={teamRefreshSignal} />
+      ) : activeView === "reports" ? (
+        <ReportsView
+          client={client}
+          canExport={canExportReports}
+          initialPeriod={reportPeriod}
+          onUnauthorized={handleUnauthorized}
+          refreshSignal={teamRefreshSignal}
+        />
       ) : (
         <MyTimeView
           canTrackOwn={canTrackOwn}
           canViewTeam={canViewTeam}
+          canViewReports={canViewReports}
           accessDeniedMessage={accessDeniedMessage}
           current={current}
           nowMs={nowMs}
@@ -420,11 +475,13 @@ function TimeTrackerContent() {
           refreshing={refreshing}
           todayGroups={todayGroups}
           weekGroups={weekGroups}
+          taskMinutesByDate={me.capabilities.hasTaskTime ? (taskMinutesByDate ?? undefined) : undefined}
           deepLink={deepLink}
           onStart={handleStartClick}
           onStop={handleStopClick}
           onRefresh={handleRefreshClick}
           onGoToTeam={handleGoToTeam}
+          onGoToReports={handleGoToReports}
         />
       )}
     </TimoTimeShell>

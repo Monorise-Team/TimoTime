@@ -25,6 +25,7 @@ import {
   Briefcase,
   Clock,
   Coffee,
+  FileSpreadsheet,
   Home,
   Keyboard,
   LogOut,
@@ -43,6 +44,7 @@ export interface TimoTimeShellProps {
   view: AppView;
   canTrackOwn: boolean;
   canViewTeam: boolean;
+  canViewReports: boolean;
   hasActiveEntry: boolean;
   busy: boolean;
   actionError: string | null;
@@ -65,6 +67,7 @@ export function TimoTimeShell({
   view,
   canTrackOwn,
   canViewTeam,
+  canViewReports,
   hasActiveEntry,
   busy,
   actionError,
@@ -83,9 +86,10 @@ export function TimoTimeShell({
     () => [
       { shortcut: "g m", handler: () => onNavigate("my-time") },
       ...(canViewTeam ? [{ shortcut: "g z", handler: () => onNavigate("team") }] : []),
+      ...(canViewReports ? [{ shortcut: "g r", handler: () => onNavigate("reports") }] : []),
       { shortcut: "g w", handler: () => onNavigate("appearance") },
     ],
-    [canViewTeam, onNavigate],
+    [canViewReports, canViewTeam, onNavigate],
   );
 
   useHotkeys(hotkeys, { ignoreWhenModalOpen: true });
@@ -109,6 +113,18 @@ export function TimoTimeShell({
               shortcut: "g z",
               keywords: ["zespol", "pracownicy", "kierownik", "ludzie"],
               onSelect: () => onNavigate("team"),
+            },
+          ]
+        : []),
+      ...(canViewReports
+        ? [
+            {
+              id: "go-reports",
+              label: "Raport",
+              icon: <FileSpreadsheet size={16} aria-hidden />,
+              shortcut: "g r",
+              keywords: ["raport", "obecnosc", "zadania", "kivotasks", "zestawienie", "csv"],
+              onSelect: () => onNavigate("reports"),
             },
           ]
         : []),
@@ -201,7 +217,18 @@ export function TimoTimeShell({
       { id: "go", label: "Przejdź do", items: goItems },
       { id: "actions", label: "Działania", items: actionItems },
     ];
-  }, [busy, canTrackOwn, canViewTeam, hasActiveEntry, onNavigate, onRefresh, onSignOut, onStart, onStop]);
+  }, [
+    busy,
+    canTrackOwn,
+    canViewReports,
+    canViewTeam,
+    hasActiveEntry,
+    onNavigate,
+    onRefresh,
+    onSignOut,
+    onStart,
+    onStop,
+  ]);
 
   const shortcutCategories = useMemo<ShortcutHelpCategory[]>(
     () => [
@@ -217,11 +244,12 @@ export function TimoTimeShell({
         items: [
           { label: "Mój czas", shortcut: "g m" },
           ...(canViewTeam ? [{ label: "Zespół", shortcut: "g z" }] : []),
+          ...(canViewReports ? [{ label: "Raport", shortcut: "g r" }] : []),
           { label: "Wygląd", shortcut: "g w" },
         ],
       },
     ],
-    [canViewTeam],
+    [canViewReports, canViewTeam],
   );
 
   return (
@@ -240,6 +268,14 @@ export function TimoTimeShell({
           />
           {canViewTeam ? (
             <SidebarLink href={VIEW_HASHES.team} icon={<Users aria-hidden />} label="Zespół" active={view === "team"} />
+          ) : null}
+          {canViewReports ? (
+            <SidebarLink
+              href={VIEW_HASHES.reports}
+              icon={<FileSpreadsheet aria-hidden />}
+              label="Raport"
+              active={view === "reports"}
+            />
           ) : null}
         </SidebarNav>
       </SidebarShell>

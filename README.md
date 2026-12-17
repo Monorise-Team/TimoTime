@@ -121,13 +121,15 @@ Imiona i nazwiska potrzebnych pracowników serwer dociąga z Core Directory (`li
 
 ### Raport „Obecność a czas na zadaniach” (K-10, ADR-0115)
 
-Przykład: Jan, kierownik oddziału Kraków, otwiera raport za poprzedni tydzień. Anna była w pracy 40 godzin, a na zadaniach w KivoTasks zapisała 34 godziny; w piątek pracowała 8 godzin bez czasu na zadaniach. Serwer API (bez ekranów, które przyjdą w części 3c):
+Przykład: Jan, kierownik oddziału Kraków, otwiera raport za poprzedni tydzień. Anna była w pracy 40 godzin, a na zadaniach w KivoTasks zapisała 34 godziny; w piątek pracowała 8 godzin bez czasu na zadaniach. Serwer API:
 
 - `GET /api/v1/time/task-time?from&to`: własne dzienne sumy czasu na zadaniach (do 31 dni, `timotime.entries.read_own`),
 - `GET /api/v1/reports/reconciliation?period=2026-W51` albo `?period=2026-12`: raport za tydzień od poniedziałku albo miesiąc w strefie firmy, z uprawnieniem `timotime.reports.reconciliation` w zakresie jak widok zespołu. Dla każdej osoby czas pracy (`WORK`, `REMOTE`, `BUSINESS_TRIP`, bez `BREAK`, podzielony na dni), czas na zadaniach i różnica, a w dniach oznaczenia: praca bez czasu na zadaniach, zadania ponad czas pracy i nieobecność z HiraHR,
 - `GET /api/v1/reports/reconciliation/csv?period=…`: plik CSV dla polskiego Excela, wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.report.reconciliation_exported` (okres, rodzaj zakresu, liczba osób; bez danych z raportu),
 - `GET`, `PUT` i `DELETE /api/v1/me/report-email`: e-mail z linkiem do raportu co tydzień w wybrany dzień albo co miesiąc w dniu 1–28, o 9:00 w strefie firmy, za poprzedni okres. Harmonogram (`apps/web/src/server/report-email.ts`, `TIMOTIME_REPORT_EMAILS_INTERVAL_MS`, domyślnie co 5 min, `0` wyłącza) sprawdza uprawnienie na świeżej migawce Core i wysyła przez powiadomienia Core w kategorii `timotime.reports` ze stałym `Idempotency-Key`; e-mail nie zawiera liczb ani nazwisk,
 - `GET /api/v1/me` ma w `capabilities` także `hasTaskTime` (firma ma już sumy z KivoTasks), `viewReconciliation` i `exportReconciliation`.
+
+W przeglądarce widok „Mój czas” pokazuje dzienną sumę czasu na zadaniach obok każdego dnia (gdy `hasTaskTime` jest włączone), a zakładka „Raport” (`#raporty`, skrót `g r`, link `/?period=<okres>#raporty`, widoczna przy `viewReconciliation` i `hasTaskTime`) pozwala przełączać tygodnie i miesiące, rozwijać dni osób z oznaczeniami, pobierać plik CSV oraz ustawiać cotygodniowe lub comiesięczne e-maile z linkiem do raportu.
 
 ## Rejestracja uprawnień w MonoriseCore
 
