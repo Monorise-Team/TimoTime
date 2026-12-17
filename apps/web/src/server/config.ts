@@ -69,4 +69,8 @@ export const config = {
   get remindersIntervalMs() {
     return parseIntervalMs(process.env.TIMOTIME_REMINDERS_INTERVAL_MS, DEFAULT_REMINDERS_INTERVAL_MS);
   },
+  /** Co ile sprawdzać e-maile z raportem obecności i czasu na zadaniach (ADR-0115); `0` wyłącza. */
+  get reportEmailsIntervalMs() {
+    return parseIntervalMs(process.env.TIMOTIME_REPORT_EMAILS_INTERVAL_MS, DEFAULT_REMINDERS_INTERVAL_MS);
+  },
 };

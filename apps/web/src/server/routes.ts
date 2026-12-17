@@ -10,19 +10,23 @@ import {
   Health,
   MAX_ENTRIES_RANGE_DAYS,
   Me,
+  ReconciliationReport,
+  ReportEmailSettings,
   StartTimeEntryInput,
   StopTimeEntryInput,
+  TaskTimeList,
   TeamCurrentList,
   TeamTimeEntriesList,
   TimeEntriesList,
   TimeEntry,
+  UpdateReportEmailInput,
   type ErrorCode,
 } from "@timotime/contracts";
 import { z } from "zod";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-export type RouteTag = "System" | "Session" | "Time" | "Team";
+export type RouteTag = "System" | "Session" | "Time" | "Team" | "Reports";
 
 /**
  * Wymagane uwierzytelnienie trasy:
@@ -42,6 +46,11 @@ export const TAGS: readonly TagDefinition[] = [
   { name: "Session", description: "Dane zalogowanej osoby, firmy i możliwości widoczne w przeglądarce (BFF)." },
   { name: "Time", description: "Rejestracja i odczyt własnych wpisów czasu pracy." },
   { name: "Team", description: "Widok kierownika: bieżący status i wpisy zespołu w zakresie uprawnień." },
+  {
+    name: "Reports",
+    description:
+      "Raport obecności i czasu na zadaniach z KivoTasks (K-10, ADR-0115): widok, plik CSV i e-mail z linkiem.",
+  },
 ];
 
 export type SuccessStatus = 200 | 201 | 204;
@@ -81,6 +90,8 @@ export interface RouteDefinition {
   dataSchema?: z.ZodType;
   /** Nazwa schematu odpowiedzi w `components/schemas` dla odpowiedzi z kopertą (np. `MeResponse`). */
   responseSchemaName?: string;
+  /** Odpowiedź sukcesu jako plik poza kopertą JSON (np. `text/csv`). */
+  binaryResponse?: { readonly contentTypes: readonly string[] };
   responseDescription: string;
   errors: RouteErrors;
 }
@@ -110,6 +121,45 @@ const RANGE_PARAMETERS: readonly ParameterDefinition[] = [
     schema: DateRangeParamSchema,
   },
 ];
+
+const DATE_PARAM_SCHEMA = z.iso.date();
+const PERIOD_PARAM_SCHEMA = z.string().regex(/^\d{4}-(W\d{2}|\d{2})$/);
+
+const TASK_TIME_PARAMETERS: readonly ParameterDefinition[] = [
+  {
+    name: "from",
+    in: "query",
+    required: true,
+    description: `Pierwszy dzień (YYYY-MM-DD, dzień w strefie czasowej firmy); maksymalnie ${MAX_ENTRIES_RANGE_DAYS} dni.`,
+    schema: DATE_PARAM_SCHEMA,
+  },
+  {
+    name: "to",
+    in: "query",
+    required: true,
+    description: "Ostatni dzień włącznie (YYYY-MM-DD); nie może być wcześniejszy niż `from`.",
+    schema: DATE_PARAM_SCHEMA,
+  },
+];
+
+const PERIOD_PARAMETERS: readonly ParameterDefinition[] = [
+  {
+    name: "period",
+    in: "query",
+    required: false,
+    description:
+      "Tydzień ISO od poniedziałku (np. `2026-W51`) albo miesiąc kalendarzowy (np. `2026-12`) w strefie czasowej firmy. " +
+      "Domyślnie bieżący tydzień.",
+    schema: PERIOD_PARAM_SCHEMA,
+  },
+];
+
+const RECONCILIATION_DESCRIPTION =
+  "Dla każdej osoby w zakresie uprawnienia `timotime.reports.reconciliation` (`ORGANIZATION` albo poddrzewo jednostek " +
+  "`UNIT`, jak widok zespołu): czas pracy z TimoTime (`WORK`, `REMOTE`, `BUSINESS_TRIP`, bez `BREAK`, podzielony na dni " +
+  "w strefie firmy), dzienne sumy czasu na zadaniach z KivoTasks i różnica, a w rozbiciu na dni oznaczenia: praca bez " +
+  "czasu na zadaniach, czas na zadaniach ponad czas pracy i nieobecność z HiraHR (bez rodzaju). Osoby bez danych " +
+  "w okresie nie pojawiają się w raporcie.";
 
 export const ROUTES = {
   getHealth: {
@@ -313,6 +363,150 @@ export const ROUTES = {
       401: ["UNAUTHENTICATED"],
       403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
       422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  listMyTaskTime: {
+    method: "GET",
+    path: `${API_PREFIX}/time/task-time`,
+    operationId: "listMyTaskTime",
+    tag: "Time",
+    summary: "Własny czas na zadaniach z KivoTasks w przedziale dni",
+    description:
+      "Dzienne sumy czasu zalogowanej osoby na zadaniach w KivoTasks (K-10, ADR-0115), odebrane z kanału zdarzeń Core. " +
+      "Zwraca tylko dni z zapisaną sumą (także 0 po usunięciu wpisów). Wymaga dostępu do produktu `timotime` " +
+      "i uprawnienia `timotime.entries.read_own`.",
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: TASK_TIME_PARAMETERS,
+    dataSchemaName: "TaskTimeList",
+    dataSchema: TaskTimeList,
+    responseSchemaName: "TaskTimeListResponse",
+    responseDescription: "Dzienne sumy czasu na zadaniach w przedziale.",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  getReconciliationReport: {
+    method: "GET",
+    path: `${API_PREFIX}/reports/reconciliation`,
+    operationId: "getReconciliationReport",
+    tag: "Reports",
+    summary: "Raport „Obecność a czas na zadaniach” za tydzień albo miesiąc",
+    description: RECONCILIATION_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: PERIOD_PARAMETERS,
+    dataSchemaName: "ReconciliationReport",
+    dataSchema: ReconciliationReport,
+    responseSchemaName: "ReconciliationReportResponse",
+    responseDescription: "Raport z sumami osób i okresu oraz rozbiciem na dni.",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  exportReconciliationReport: {
+    method: "GET",
+    path: `${API_PREFIX}/reports/reconciliation/csv`,
+    operationId: "exportReconciliationReport",
+    tag: "Reports",
+    summary: "Plik CSV raportu „Obecność a czas na zadaniach”",
+    description:
+      "Ten sam raport w pliku CSV dla polskiego Excela (UTF-8 z BOM, średnik, jeden wiersz na osobę i dzień, minuty). " +
+      "Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję " +
+      "`timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, rodzaj zakresu i liczbę osób, bez danych z raportu.",
+    auth: "user",
+    successStatus: 200,
+    envelope: false,
+    parameters: PERIOD_PARAMETERS,
+    binaryResponse: { contentTypes: ["text/csv"] },
+    responseDescription: "Plik CSV do pobrania (`Content-Disposition: attachment`).",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  getReportEmail: {
+    method: "GET",
+    path: `${API_PREFIX}/me/report-email`,
+    operationId: "getReportEmail",
+    tag: "Reports",
+    summary: "Ustawienie e-maila z raportem",
+    description:
+      "Własne ustawienie e-maila z linkiem do raportu albo `null` (domyślnie wyłączony). Wymaga uprawnienia " +
+      "`timotime.reports.reconciliation`.",
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    dataSchemaName: "ReportEmailSettingsOrNull",
+    dataSchema: ReportEmailSettings.nullable(),
+    responseSchemaName: "ReportEmailSettingsOrNullResponse",
+    responseDescription: "Ustawienie e-maila albo null.",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  updateReportEmail: {
+    method: "PUT",
+    path: `${API_PREFIX}/me/report-email`,
+    operationId: "updateReportEmail",
+    tag: "Reports",
+    summary: "Włączenie albo zmiana e-maila z raportem",
+    description:
+      "Co tydzień w wybrany dzień tygodnia (`WEEKLY`, `weekday` 1–7) albo co miesiąc w wybrany dzień (`MONTHLY`, " +
+      "`monthDay` 1–28), o 9:00 w strefie czasowej firmy, za poprzedni tydzień albo miesiąc. E-mail idzie przez " +
+      "powiadomienia Core w kategorii `timotime.reports` i zawiera tylko link do raportu, bez liczb i nazwisk. " +
+      "Wymaga uprawnienia `timotime.reports.reconciliation`.",
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    requestBodySchemaName: "UpdateReportEmailInput",
+    requestBodySchema: UpdateReportEmailInput,
+    requestBodyRequired: true,
+    requestBodyDescription: "Częstotliwość i dzień wysyłki.",
+    dataSchemaName: "ReportEmailSettings",
+    dataSchema: ReportEmailSettings,
+    responseSchemaName: "ReportEmailSettingsResponse",
+    responseDescription: "Zapisane ustawienie e-maila.",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  deleteReportEmail: {
+    method: "DELETE",
+    path: `${API_PREFIX}/me/report-email`,
+    operationId: "deleteReportEmail",
+    tag: "Reports",
+    summary: "Wyłączenie e-maila z raportem",
+    description: "Usuwa własne ustawienie e-maila. Wymaga uprawnienia `timotime.reports.reconciliation`.",
+    auth: "user",
+    successStatus: 204,
+    envelope: false,
+    responseDescription: "E-mail z raportem wyłączony.",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
       500: ["INTERNAL_ERROR"],
       503: ["INTERNAL_ERROR"],
     },

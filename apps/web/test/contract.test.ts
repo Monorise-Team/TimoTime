@@ -12,13 +12,17 @@ import { createFakeCore, defineProductContractTests, type FakeCore } from "@mono
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as health from "@/app/api/v1/health/route";
+import * as reportEmail from "@/app/api/v1/me/report-email/route";
 import * as me from "@/app/api/v1/me/route";
+import * as reconciliationCsv from "@/app/api/v1/reports/reconciliation/csv/route";
+import * as reconciliation from "@/app/api/v1/reports/reconciliation/route";
 import * as teamCurrent from "@/app/api/v1/team/current/route";
 import * as teamEntries from "@/app/api/v1/team/entries/route";
 import * as current from "@/app/api/v1/time/current/route";
 import * as entries from "@/app/api/v1/time/entries/route";
 import * as start from "@/app/api/v1/time/start/route";
 import * as stop from "@/app/api/v1/time/stop/route";
+import * as taskTime from "@/app/api/v1/time/task-time/route";
 import { resetMachineCoreTokenCache } from "@/server/core";
 import {
   CORE_DIRECTORY_READ_SCOPE,
@@ -53,6 +57,12 @@ const ROUTE_HANDLERS: Readonly<Record<string, NextRouteHandler>> = {
   "GET /api/v1/time/entries": entries.GET,
   "GET /api/v1/team/current": teamCurrent.GET,
   "GET /api/v1/team/entries": teamEntries.GET,
+  "GET /api/v1/time/task-time": taskTime.GET,
+  "GET /api/v1/reports/reconciliation": reconciliation.GET,
+  "GET /api/v1/reports/reconciliation/csv": reconciliationCsv.GET,
+  "GET /api/v1/me/report-email": reportEmail.GET,
+  "PUT /api/v1/me/report-email": reportEmail.PUT,
+  "DELETE /api/v1/me/report-email": reportEmail.DELETE,
 };
 
 async function dispatchNextRoute(request: Request): Promise<Response> {
@@ -159,10 +169,17 @@ await defineProductContractTests({
     { method: "GET", path: "/api/v1/time/entries" },
     { method: "GET", path: "/api/v1/team/current" },
     { method: "GET", path: "/api/v1/team/entries" },
+    { method: "GET", path: "/api/v1/time/task-time" },
+    { method: "GET", path: "/api/v1/reports/reconciliation" },
+    { method: "GET", path: "/api/v1/reports/reconciliation/csv" },
+    { method: "GET", path: "/api/v1/me/report-email" },
+    { method: "PUT", path: "/api/v1/me/report-email", body: { frequency: "WEEKLY", weekday: 1 } },
+    { method: "DELETE", path: "/api/v1/me/report-email" },
     // Trasa BFF `/me` zwraca profil i capabilities nawet przed włączeniem TimoTime i nie wymaga osobnego uprawnienia
     { method: "GET", path: "/api/v1/me", skipPermissionCheck: true, skipProductAccessCheck: true },
   ],
   openApi: () => buildOpenApiDocument(),
+  openApiOptions: { rawResponseOperations: ["exportReconciliationReport"] },
 });
 
 describe("OpenAPI TimoTime API", () => {

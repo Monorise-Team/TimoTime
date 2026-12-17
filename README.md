@@ -65,13 +65,14 @@ Migawki trzyma jedna pamięć podręczna `createPermissionCache` z `@monorise-te
 
 Oba klienty Core API (`createUserCoreClient` i `getMachineCoreClient` w `apps/web/src/server/core.ts`) ponawiają żądania przy krótkich błędach sieci oraz odpowiedziach `429`, `502`, `503` i `504` (domyślnie do 3 prób z odstępem 200 ms do 2000 ms i z uwzględnieniem nagłówka `Retry-After`). Przy dłuższej awarii MonoriseCore sprawdzanie uprawnień nie podaje przestarzałej migawki z pamięci podręcznej, lecz bezpiecznie odmawia dostępu błędem `503` („MonoriseCore jest chwilowo niedostępny”).
 
-### Zdarzenia z kanału Core (uprawnienia i nieobecności z HiraHR, K-05)
+### Zdarzenia z kanału Core (uprawnienia, nieobecności z HiraHR i czas na zadaniach z KivoTasks)
 
-Serwer TimoTime pobiera numerowany kanał HTTP produktu (`GET /core/v1/products/timotime/events`) przez `@monorise-team/sdk` (token maszynowy z zakresem `core:events.read`) i przetwarza zdarzenia katalogów `coreEvents` oraz `hirahrEvents` przez `@monorise-team/events`:
+Serwer TimoTime pobiera numerowany kanał HTTP produktu (`GET /core/v1/products/timotime/events`) przez `@monorise-team/sdk` (token maszynowy z zakresem `core:events.read`) i przetwarza zdarzenia katalogów `coreEvents`, `hirahrEvents` oraz `kivotasksEvents` przez `@monorise-team/events`:
 
 - po odebraniu `organization.permissions.changed` natychmiast czyści pamięć podręczną uprawnień dla wskazanej firmy i konta,
 - po odebraniu `organization.calendar.updated` (ADR-0107) natychmiast czyści pamięć podręczną kalendarza dni wolnych firmy dla wskazanej firmy i roku,
 - po odebraniu `hirahr.absence.approved` i `hirahr.absence.cancelled` (integracja K-05, ADR-0105) zapisuje lub usuwa zatwierdzone nieobecności pracownika w `employee_absences` (wyłącznie identyfikator pracownika z Core oraz zakres dat `YYYY-MM-DD`, bez rodzaju nieobecności). Kolejność wersji pilnuje tabela `event_resource_versions` po `resourceId` łącznie dla obu typów zdarzeń, więc spóźnione starsze `approved` nigdy nie odtworzy odwołanej nieobecności,
+- po odebraniu `kivotasks.time_log.daily_total_changed` (integracja K-10, ADR-0115) zapisuje dzienną sumę czasu osoby na zadaniach w `task_time_daily_totals` (identyfikator pracownika, dzień w strefie firmy i minuty, bez treści zadań). Zasób zdarzenia musi wskazywać tę samą osobę i ten sam dzień co dane; wersja leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej, a suma 0 zostaje zapisana,
 - nieznane typy zdarzeń są bezpiecznie ignorowane i przesuwają kursor,
 - interwał odpytywania ustawia zmienna `TIMOTIME_EVENT_FEED_INTERVAL_MS` w milisekundach (domyślnie `5000` przy `NODE_ENV=development`, w pozostałych środowiskach `0`, czyli wyłączone; `0` albo niepoprawna wartość również wyłącza odpytywanie),
 - przy starcie serwera Node.js odpytywanie uruchamia `apps/web/src/instrumentation.ts`,
@@ -117,6 +118,16 @@ Osoby z uprawnieniem `timotime.entries.read` (np. Kierownik oddziału albo Owner
 - `NONE`: odmowa `403 PERMISSION_DENIED`.
 
 Imiona i nazwiska potrzebnych pracowników serwer dociąga z Core Directory (`listProductDirectoryEmployees`, w paczkach po 100 identyfikatorów). Nieobecności z HiraHR wyświetlane są wyłącznie jako „Nieobecność” z zakresem dat (bez rodzaju nieobecności), zarówno w sekcji „Nieobecni dzisiaj”, jak i w wybranym okresie („Dzisiaj” / „Ten tydzień”). Widok zespołu nie obejmuje jeszcze aplikacji mobilnej.
+
+### Raport „Obecność a czas na zadaniach” (K-10, ADR-0115)
+
+Przykład: Jan, kierownik oddziału Kraków, otwiera raport za poprzedni tydzień. Anna była w pracy 40 godzin, a na zadaniach w KivoTasks zapisała 34 godziny; w piątek pracowała 8 godzin bez czasu na zadaniach. Serwer API (bez ekranów, które przyjdą w części 3c):
+
+- `GET /api/v1/time/task-time?from&to`: własne dzienne sumy czasu na zadaniach (do 31 dni, `timotime.entries.read_own`),
+- `GET /api/v1/reports/reconciliation?period=2026-W51` albo `?period=2026-12`: raport za tydzień od poniedziałku albo miesiąc w strefie firmy, z uprawnieniem `timotime.reports.reconciliation` w zakresie jak widok zespołu. Dla każdej osoby czas pracy (`WORK`, `REMOTE`, `BUSINESS_TRIP`, bez `BREAK`, podzielony na dni), czas na zadaniach i różnica, a w dniach oznaczenia: praca bez czasu na zadaniach, zadania ponad czas pracy i nieobecność z HiraHR,
+- `GET /api/v1/reports/reconciliation/csv?period=…`: plik CSV dla polskiego Excela, wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.report.reconciliation_exported` (okres, rodzaj zakresu, liczba osób; bez danych z raportu),
+- `GET`, `PUT` i `DELETE /api/v1/me/report-email`: e-mail z linkiem do raportu co tydzień w wybrany dzień albo co miesiąc w dniu 1–28, o 9:00 w strefie firmy, za poprzedni okres. Harmonogram (`apps/web/src/server/report-email.ts`, `TIMOTIME_REPORT_EMAILS_INTERVAL_MS`, domyślnie co 5 min, `0` wyłącza) sprawdza uprawnienie na świeżej migawce Core i wysyła przez powiadomienia Core w kategorii `timotime.reports` ze stałym `Idempotency-Key`; e-mail nie zawiera liczb ani nazwisk,
+- `GET /api/v1/me` ma w `capabilities` także `hasTaskTime` (firma ma już sumy z KivoTasks), `viewReconciliation` i `exportReconciliation`.
 
 ## Rejestracja uprawnień w MonoriseCore
 

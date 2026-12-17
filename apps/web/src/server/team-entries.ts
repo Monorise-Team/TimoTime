@@ -29,7 +29,7 @@ const CORE_DIRECTORY_BATCH_SIZE = 100;
 const DEFAULT_TEAM_TIME_ZONE = "Europe/Warsaw";
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-const UNKNOWN_EMPLOYEE = (employeeId: string): TeamEmployee => ({
+export const UNKNOWN_EMPLOYEE = (employeeId: string): TeamEmployee => ({
   id: employeeId,
   firstName: "Nieznany",
   lastName: "pracownik",
@@ -70,14 +70,15 @@ export function resolveAbsenceDateRange(
 }
 
 /**
- * Zamienia zakres uprawnienia `timotime.entries.read` z migawki Core na zakres bazy danych (`TeamScope`).
+ * Zamienia zakres uprawnienia z migawki Core (`timotime.entries.read` albo `timotime.reports.reconciliation`)
+ * na zakres bazy danych (`TeamScope`).
  *
  * - `ORGANIZATION`: wszyscy pracownicy firmy (`{ type: "ALL" }`).
  * - `LIMITED`: pracownicy przypisani do rozwiniętych jednostek `scope.unitIds` (odczyt przez Core Directory
  *   ze śledzeniem wszystkich stron `paginate`). Nadania typu `RESOURCE` (`scope.resourceIds`) są obecnie
  *   pomijane. Zwraca `null`, gdy w zakresie nie ma żadnych pracowników (bez zapytania do bazy).
  */
-async function resolveTeamDbScope(
+export async function resolveTeamDbScope(
   organizationId: string,
   accessScope: Exclude<AccessScope, { type: "NONE" }>,
 ): Promise<TeamScope | null> {
@@ -112,7 +113,7 @@ async function resolveTeamDbScope(
  * Pobiera imiona i nazwiska wyłącznie potrzebnych pracowników z Core Directory (`core:directory.read`),
  * dzieląc zapytania po 100 identyfikatorów i podążając za stronicowaniem kursorowym.
  */
-async function loadTeamEmployees(
+export async function loadTeamEmployees(
   organizationId: string,
   employeeIds: readonly string[],
 ): Promise<Map<string, TeamEmployee>> {
@@ -192,7 +193,7 @@ export interface TeamQueryOptions {
  * Strefa czasowa firmy z katalogu Core (`timeZone` firmy), żeby „dzisiaj” w widoku zespołu liczyć dla firmy, a nie
  * dla serwera. Przy awarii Core albo niepoprawnej strefie widok działa dalej ze strefą domyślną.
  */
-async function resolveTeamTimeZone(organizationId: string, override?: string): Promise<string> {
+export async function resolveTeamTimeZone(organizationId: string, override?: string): Promise<string> {
   if (override) return override;
   try {
     const org = await getMachineCoreClient().getProductDirectoryOrganization({

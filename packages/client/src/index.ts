@@ -8,13 +8,19 @@ import {
   type ApiResponse,
   type ErrorCode,
   type Me,
+  type ReconciliationQuery,
+  type ReconciliationReport,
+  type ReportEmailSettings,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
+  type TaskTimeList,
+  type TaskTimeQuery,
   type TeamCurrentList,
   type TeamTimeEntriesList,
   type TimeEntriesList,
   type TimeEntriesQuery,
   type TimeEntry,
+  type UpdateReportEmailInput,
 } from "@timotime/contracts";
 
 export class ApiError extends Error {
@@ -58,6 +64,7 @@ export function createClient({ baseUrl = "", getToken, fetch: fetchImpl = fetch 
     } catch {
       throw new ApiError(0, { code: "INTERNAL_ERROR", message: "Brak połączenia z serwerem TimoTime", details: [] });
     }
+    if (response.status === 204) return undefined as T;
     const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
     if (!response.ok || !payload || payload.error) {
       throw new ApiError(
@@ -94,6 +101,27 @@ export function createClient({ baseUrl = "", getToken, fetch: fetchImpl = fetch 
         const query = params.toString();
         return request<TimeEntriesList>("GET", `/time/entries${query ? `?${query}` : ""}`);
       },
+      /** Własne dzienne sumy czasu na zadaniach z KivoTasks (K-10, ADR-0115), dni `YYYY-MM-DD` włącznie. */
+      taskTime: (range: TaskTimeQuery) =>
+        request<TaskTimeList>(
+          "GET",
+          `/time/task-time?${new URLSearchParams({ from: range.from, to: range.to }).toString()}`,
+        ),
+    },
+    reports: {
+      /** Raport „Obecność a czas na zadaniach” za tydzień (`2026-W51`) albo miesiąc (`2026-12`). */
+      reconciliation: (query?: ReconciliationQuery) =>
+        request<ReconciliationReport>(
+          "GET",
+          `/reports/reconciliation${query?.period ? `?period=${encodeURIComponent(query.period)}` : ""}`,
+        ),
+      /** Adres pliku CSV raportu do pobrania w przeglądarce (ciasteczko sesji). */
+      reconciliationCsvUrl: (query?: ReconciliationQuery) =>
+        `${baseUrl}${API_PREFIX}/reports/reconciliation/csv${query?.period ? `?period=${encodeURIComponent(query.period)}` : ""}`,
+      /** Ustawienie e-maila z raportem albo `null` (wyłączony). */
+      email: () => request<ReportEmailSettings | null>("GET", "/me/report-email"),
+      setEmail: (input: UpdateReportEmailInput) => request<ReportEmailSettings>("PUT", "/me/report-email", input),
+      disableEmail: () => request<void>("DELETE", "/me/report-email"),
     },
     team: {
       current: () => request<TeamCurrentList>("GET", "/team/current"),
@@ -113,8 +141,19 @@ export {
   TIME_ENTRY_KINDS,
   type Capabilities,
   type Me,
+  type ReconciliationDay,
+  type ReconciliationFlag,
+  type ReconciliationPerson,
+  type ReconciliationQuery,
+  type ReconciliationReport,
+  type ReconciliationTotals,
+  type ReportEmailFrequency,
+  type ReportEmailSettings,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
+  type TaskTimeDay,
+  type TaskTimeList,
+  type TaskTimeQuery,
   type TeamAbsence,
   type TeamCurrentList,
   type TeamEmployee,
@@ -124,6 +163,7 @@ export {
   type TimeEntriesQuery,
   type TimeEntry,
   type TimeEntryKind,
+  type UpdateReportEmailInput,
 } from "@timotime/contracts";
 
 export {
