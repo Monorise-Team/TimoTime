@@ -80,7 +80,8 @@ function TimeTrackerContent() {
   const [current, setCurrent] = useState<TimeEntry | null>(null);
   const [todayEntries, setTodayEntries] = useState<TimeEntry[]>([]);
   const [weekEntries, setWeekEntries] = useState<TimeEntry[]>([]);
-  const [taskMinutesByDate, setTaskMinutesByDate] = useState<ReadonlyMap<string, number>>(() => new Map());
+  // `null`: sumy z KivoTasks jeszcze się nie wczytały albo zapytanie się nie udało (wtedy nie pokazujemy „0 min”)
+  const [taskMinutesByDate, setTaskMinutesByDate] = useState<ReadonlyMap<string, number> | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -338,7 +339,7 @@ function TimeTrackerContent() {
       setCurrent(null);
       setTodayEntries([]);
       setWeekEntries([]);
-      setTaskMinutesByDate(new Map());
+      setTaskMinutesByDate(null);
       setAccessDeniedMessage(null);
       setActionError(null);
       setAuthState("signed-out");
@@ -474,7 +475,7 @@ function TimeTrackerContent() {
           refreshing={refreshing}
           todayGroups={todayGroups}
           weekGroups={weekGroups}
-          taskMinutesByDate={me.capabilities.hasTaskTime ? taskMinutesByDate : undefined}
+          taskMinutesByDate={me.capabilities.hasTaskTime ? (taskMinutesByDate ?? undefined) : undefined}
           deepLink={deepLink}
           onStart={handleStartClick}
           onStop={handleStopClick}

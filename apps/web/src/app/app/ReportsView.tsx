@@ -116,6 +116,8 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
 
+  // Okres z adresu tylko przy otwarciu widoku: późniejsze zmiany `?period=` robi sam widok przez `replaceState`
+  const [startPeriod] = useState(initialPeriod);
   const reportSeqRef = useRef(0);
   const lastRefreshSignal = useRef(refreshSignal);
 
@@ -177,7 +179,7 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
     let cancelled = false;
     const seq = ++reportSeqRef.current;
 
-    client.reports.reconciliation(initialPeriod ? { period: initialPeriod } : undefined).then(
+    client.reports.reconciliation(startPeriod ? { period: startPeriod } : undefined).then(
       (data) => {
         if (cancelled || seq !== reportSeqRef.current) return;
         setReport(data);
@@ -219,7 +221,7 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
     return () => {
       cancelled = true;
     };
-  }, [client, initialPeriod, onUnauthorized]);
+  }, [client, startPeriod, onUnauthorized]);
 
   useEffect(() => {
     if (refreshSignal === lastRefreshSignal.current) return;

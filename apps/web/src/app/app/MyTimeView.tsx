@@ -259,7 +259,8 @@ function DayGroupList({
   return (
     <div className="flex flex-col gap-5">
       {groups.map((group) => {
-        const taskMinutes = taskMinutesByDate?.get(group.dateKey);
+        // Sumy obejmują cały bieżący tydzień, a API zwraca tylko dni z wpisami: brak dnia to 0 minut na zadaniach
+        const taskMinutes = taskMinutesByDate ? (taskMinutesByDate.get(group.dateKey) ?? 0) : undefined;
         return (
           <section key={group.dateKey} aria-label={formatDayHeading(group.dateKey)} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-secondary pb-1.5">
