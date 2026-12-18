@@ -2,6 +2,7 @@ import type { TimeEntry } from "@timotime/contracts";
 import { describe, expect, it } from "vitest";
 import {
   buildSignInHref,
+  buildSwitchAccountHref,
   formatStartToastTitle,
   formatStopToastTitle,
   parseReminderDeepLink,
@@ -110,5 +111,25 @@ describe("głębokie linki z przypomnień e-mail", () => {
     expect(buildSignInHref({ pathname: "//evil.test/phish", search: "", hash: "" })).toBe(
       "/api/auth/sign-in?returnTo=%2F",
     );
+  });
+});
+
+describe("adres przełączania konta", () => {
+  it("zachowuje ścieżkę, zapytanie i fragment bieżącego widoku", () => {
+    expect(buildSwitchAccountHref({ pathname: "/", search: "?view=week&week=2026-W47", hash: "#moj-czas" })).toBe(
+      "/api/auth/sign-in?prompt=select_account&returnTo=%2F%3Fview%3Dweek%26week%3D2026-W47%23moj-czas",
+    );
+  });
+
+  it("odrzuca obce lub protokołowe przekierowania w returnTo", () => {
+    expect(buildSwitchAccountHref({ pathname: "//evil.test/phish", search: "", hash: "" })).toBe(
+      "/api/auth/sign-in?prompt=select_account&returnTo=%2F",
+    );
+  });
+
+  it("usuwa parametr auth_error z returnTo", () => {
+    expect(
+      buildSwitchAccountHref({ pathname: "/", search: "?date=2026-11-20&auth_error=expired", hash: "#raporty" }),
+    ).toBe("/api/auth/sign-in?prompt=select_account&returnTo=%2F%3Fdate%3D2026-11-20%23raporty");
   });
 });
