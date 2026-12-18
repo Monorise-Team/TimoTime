@@ -22,6 +22,7 @@ import {
   type ShortcutHelpCategory,
 } from "@monorise-team/ui";
 import {
+  ArrowLeftRight,
   Briefcase,
   Clock,
   Coffee,
@@ -36,7 +37,11 @@ import {
   Users,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { VIEW_HASHES, type AppView } from "./app-views";
+import { VIEW_HASHES, buildSwitchAccountHref, type AppView } from "./app-views";
+
+function switchAccount() {
+  window.location.assign(buildSwitchAccountHref(window.location));
+}
 
 export interface TimoTimeShellProps {
   organizationName: string;
@@ -204,6 +209,14 @@ export function TimoTimeShell({
         onSelect: onRefresh,
       },
       {
+        id: "action-switch-account",
+        label: "Przełącz konto",
+        icon: <ArrowLeftRight size={16} aria-hidden />,
+        keywords: ["przelacz", "zmien", "konto", "inne konto", "switch", "account"],
+        disabled: busy,
+        onSelect: switchAccount,
+      },
+      {
         id: "action-sign-out",
         label: "Wyloguj",
         icon: <LogOut size={16} aria-hidden />,
@@ -329,6 +342,12 @@ function SidebarFooter({ view, busy, onSignOut }: { view: AppView; busy: boolean
         icon={<Palette aria-hidden />}
         label="Wygląd"
         active={view === "appearance"}
+      />
+      <SidebarItem
+        icon={<ArrowLeftRight aria-hidden />}
+        label="Przełącz konto"
+        onClick={switchAccount}
+        disabled={busy}
       />
       <SidebarItem icon={<LogOut aria-hidden />} label="Wyloguj" onClick={onSignOut} disabled={busy} />
       <SidebarCollapseButton />

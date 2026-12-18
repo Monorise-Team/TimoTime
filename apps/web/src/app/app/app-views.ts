@@ -121,16 +121,27 @@ export function parseReminderDeepLink(search: string): ReminderDeepLink {
   return { tab, date, entryId, week };
 }
 
-/**
- * Buduje adres `/api/auth/sign-in?returnTo=...` zachowujący bezpieczne parametry linku z e-maila
- * (z pominięciem `auth_error` i blokadą przekierowań na obce domeny).
- */
-export function buildSignInHref(location: { pathname: string; search: string; hash: string }): string {
+function sanitizeReturnTo(location: { pathname: string; search: string; hash: string }): string {
   const pathname = location.pathname.startsWith("/") && !location.pathname.startsWith("//") ? location.pathname : "/";
   const params = new URLSearchParams(location.search);
   params.delete("auth_error");
   const cleanSearch = params.toString();
   const hash = location.hash.startsWith("#") ? location.hash : "";
-  const returnTo = `${pathname}${cleanSearch ? `?${cleanSearch}` : ""}${hash}`;
-  return `/api/auth/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
+  return `${pathname}${cleanSearch ? `?${cleanSearch}` : ""}${hash}`;
+}
+
+/**
+ * Buduje adres `/api/auth/sign-in?returnTo=...` zachowujący bezpieczne parametry linku z e-maila
+ * (z pominięciem `auth_error` i blokadą przekierowań na obce domeny).
+ */
+export function buildSignInHref(location: { pathname: string; search: string; hash: string }): string {
+  return `/api/auth/sign-in?returnTo=${encodeURIComponent(sanitizeReturnTo(location))}`;
+}
+
+/**
+ * Buduje adres `/api/auth/sign-in?prompt=select_account&returnTo=...` otwierający wybór konta
+ * w MonoriseCore z powrotem do bieżącego widoku (bez `auth_error` i obcych domen).
+ */
+export function buildSwitchAccountHref(location: { pathname: string; search: string; hash: string }): string {
+  return `/api/auth/sign-in?prompt=select_account&returnTo=${encodeURIComponent(sanitizeReturnTo(location))}`;
 }
