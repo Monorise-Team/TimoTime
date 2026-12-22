@@ -80,6 +80,26 @@ export async function withTeamScope<T>(
 }
 
 /**
+ * Eksport danych firmy (K-26, ADR-0120): odczyt wszystkich danych jednej firmy bez osoby. Transakcja jest tylko
+ * do odczytu, a firmę wskazuje Core w odebranym zleceniu.
+ */
+export async function withCompanyExport<T>(
+  db: PrismaClient,
+  organizationId: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const validOrganizationId = assertUuid(organizationId, "organizationId");
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    await tx.$executeRaw`SELECT set_config('app.organization_id', ${validOrganizationId}, true),
+                                set_config('app.account_id', '', true),
+                                set_config('app.team_scope', 'ALL', true),
+                                set_config('app.team_employee_ids', '', true)`;
+    return fn(tx);
+  });
+}
+
+/**
  * Ustawia lokalne zmienne bieżącej transakcji (`app.organization_id`, `app.event_sync = 'on'`) na potrzeby
  * synchronizacji danych ze zdarzeń zewnętrznych (np. nieobecności HiraHR). Po zakończeniu transakcji
  * ustawienia znikają, więc nie przeciekają między połączeniami z puli.

@@ -17,6 +17,7 @@ import { applyEventSyncScope, type Tx } from "@timotime/db";
 import { invalidateCompanyCalendarCache } from "./company-calendar";
 import { config } from "./config";
 import { getMachineCoreClient } from "./core";
+import { wakeDataExports } from "./data-exports";
 import { getDb } from "./db";
 import { invalidatePermissionCache } from "./permissions";
 import { isPersonRemoved, removePersonInTx } from "./person-removals";
@@ -201,7 +202,8 @@ function requireTaskTimeTxStores(tx: EventFeedTx): {
  *   aby spóźnione starsze zdarzenie nigdy nie odtworzyło odwołanej nieobecności,
  * - `kivotasks.time_log.daily_total_changed` (K-10, ADR-0115): zapisuje dzienną sumę czasu osoby na zadaniach
  *   w `task_time_daily_totals`; wersja zasobu leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej,
- * - `organization.employee.anonymized` (K-26, ADR-0120): usuwa dane osoby i zapisuje zlecenie do potwierdzenia w Core.
+ * - `organization.employee.anonymized` (K-26, ADR-0120): usuwa dane osoby i zapisuje zlecenie do potwierdzenia w Core,
+ * - `organization.data_export.requested` (K-26, ADR-0120): tylko budzi pętlę eksportu, która odbiera zlecenie z Core.
  */
 export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
   return createEventConsumer<EventFeedTx, typeof TIMOTIME_EVENT_CATALOG.definitions>({
@@ -279,6 +281,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           },
         );
       },
+      "organization.data_export.requested": async () => wakeDataExports(),
       "hirahr.absence.approved": async (event, { tx, consumer }) => {
         if (!event.organizationId) {
           throw new Error("Zdarzenie hirahr.absence.approved wymaga organizationId");
