@@ -668,6 +668,7 @@ describe("integracja K-05: nieobecności z HiraHR w TimoTime (PostgreSQL z RLS +
           sessionId: "sesja-test",
           authzRevision: jan.account.authzRevision,
           methods: [],
+          mfa: false,
           clientId: CLIENT_ID,
           scopes: ["openid"],
           expiresAt: new Date(Date.now() + 60_000),
