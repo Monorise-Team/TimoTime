@@ -102,6 +102,11 @@ export const Me = z.object({
     id: z.string(),
     name: z.string(),
   }),
+  /** Aplikacje osoby w firmie z `GET /core/v1/me` (ADR-0118). */
+  apps: z.object({
+    products: z.array(z.string()),
+    portal: z.boolean(),
+  }),
   capabilities: Capabilities,
 });
 export type Me = z.infer<typeof Me>;

@@ -187,9 +187,10 @@ export const ROUTES = {
     tag: "Session",
     summary: "Zalogowana osoba, firma i możliwości w TimoTime",
     description:
-      "Zwraca profil osoby i firmy pobrany z MonoriseCore (`GET /core/v1/me`) oraz pole `capabilities` wyliczone " +
-      "z migawki uprawnień produktu `timotime`. Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); " +
-      "aplikacja mobilna z tokenem Bearer otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API.",
+      "Zwraca profil osoby, firmy i listę dostępnych aplikacji (`apps`, ADR-0118) pobrane z MonoriseCore " +
+      "(`GET /core/v1/me`) oraz pole `capabilities` wyliczone z migawki uprawnień produktu `timotime`. " +
+      "Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); aplikacja mobilna z tokenem Bearer " +
+      "otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API.",
     auth: "session",
     successStatus: 200,
     envelope: true,

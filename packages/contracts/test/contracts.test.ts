@@ -142,6 +142,7 @@ describe("schematy czasu pracy", () => {
       account: { id: "acc-1", email: "jan@acme.test" },
       employee: { id: "emp-1", firstName: "Jan", lastName: "Nowak", fullName: "Jan Nowak", jobTitle: null },
       organization: { id: "org-1", name: "Acme" },
+      apps: { products: ["timotime", "kivotasks"], portal: false },
       capabilities: {
         trackOwnTime: true,
         viewTeam: true,
@@ -150,6 +151,7 @@ describe("schematy czasu pracy", () => {
         exportReconciliation: false,
       },
     });
+    expect(meParsed.apps).toEqual({ products: ["timotime", "kivotasks"], portal: false });
     expect(meParsed.capabilities).toEqual({
       trackOwnTime: true,
       viewTeam: true,

@@ -61,7 +61,7 @@ Migawki trzyma jedna pamięć podręczna `createPermissionCache` z `@monorise-te
 
 - brak `"timotime"` w `snapshot.products` kończy się błędem `403 PRODUCT_ACCESS_REQUIRED` z czytelnym komunikatem dla użytkownika (brak konkretnego uprawnienia nadal zwraca `403 PERMISSION_DENIED`),
 - własne wpisy wymagają `timotime.entries.read_own` (odczyt) oraz `timotime.entries.write_own` (start i stop),
-- `GET /api/v1/me` (przeglądarka BFF) zwraca dodatkowo `capabilities: { trackOwnTime, viewTeam }`, na podstawie których interfejs pokazuje albo ukrywa zakładkę „Zespół”.
+- `GET /api/v1/me` (przeglądarka BFF) zwraca dodatkowo `capabilities: { trackOwnTime, viewTeam }` (na podstawie których interfejs pokazuje albo ukrywa zakładkę „Zespół”) oraz pole `apps: { products, portal }` z MonoriseCore (ADR-0118). Na jego podstawie przełącznik aplikacji w nagłówku paska bocznego pokazuje dostępne aplikacje i prowadzi przez logowanie docelowej aplikacji z `login_hint`, aby przy kilku kontach w przeglądarce pozostać na tym samym koncie (ADR-0116). W środowiskach podglądu bez stałych adresów (ADR-0097) przełącznik pozostaje ukryty.
 
 Oba klienty Core API (`createUserCoreClient` i `getMachineCoreClient` w `apps/web/src/server/core.ts`) ponawiają żądania przy krótkich błędach sieci oraz odpowiedziach `429`, `502`, `503` i `504` (domyślnie do 3 prób z odstępem 200 ms do 2000 ms i z uwzględnieniem nagłówka `Retry-After`). Przy dłuższej awarii MonoriseCore sprawdzanie uprawnień nie podaje przestarzałej migawki z pamięci podręcznej, lecz bezpiecznie odmawia dostępu błędem `503` („MonoriseCore jest chwilowo niedostępny”).
 

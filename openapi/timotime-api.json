@@ -82,7 +82,7 @@
         ],
         "operationId": "getMe",
         "summary": "Zalogowana osoba, firma i możliwości w TimoTime",
-        "description": "Zwraca profil osoby i firmy pobrany z MonoriseCore (`GET /core/v1/me`) oraz pole `capabilities` wyliczone z migawki uprawnień produktu `timotime`. Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); aplikacja mobilna z tokenem Bearer otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API.",
+        "description": "Zwraca profil osoby, firmy i listę dostępnych aplikacji (`apps`, ADR-0118) pobrane z MonoriseCore (`GET /core/v1/me`) oraz pole `capabilities` wyliczone z migawki uprawnień produktu `timotime`. Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); aplikacja mobilna z tokenem Bearer otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API.",
         "security": [
           {
             "sessionCookie": []
@@ -1450,6 +1450,24 @@
               "name"
             ]
           },
+          "apps": {
+            "type": "object",
+            "properties": {
+              "products": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "portal": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "products",
+              "portal"
+            ]
+          },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
           }
@@ -1458,6 +1476,7 @@
           "account",
           "employee",
           "organization",
+          "apps",
           "capabilities"
         ]
       },
