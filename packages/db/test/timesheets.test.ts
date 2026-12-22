@@ -169,9 +169,11 @@ describe("Poprawki wpisów (time_corrections)", () => {
     expect(await update({ status: "WITHDRAWN" })).toBe(1);
     expect(await update({ status: "PENDING" })).toBe(0);
 
-    await expect(
-      withUser(db, anna, (tx) => tx.timeCorrection.deleteMany({ where: { id: correction.id } })),
-    ).rejects.toThrow(/permission denied/);
+    // Usunąć ją może tylko zlecenie usunięcia danych osoby (K-26)
+    await withUser(db, anna, async (tx) => {
+      expect((await tx.timeCorrection.deleteMany({ where: { id: correction.id } })).count).toBe(0);
+      expect(await tx.timeCorrection.count({ where: { id: correction.id } })).toBe(1);
+    });
   });
 
   it("jeden wpis ma naraz jedną nierozpatrzoną poprawkę, a kształt poprawki pilnuje baza", async () => {

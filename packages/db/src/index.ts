@@ -91,6 +91,21 @@ export async function applyEventSyncScope(tx: Pick<Tx, "$executeRaw">, organizat
 }
 
 /**
+ * Ustawia bieżącą transakcję na usuwanie danych jednej osoby (K-26, ADR-0120). RLS pozwala wtedy czytać jej ewidencję,
+ * usunąć z niej tekst i, gdy zlecenie w `person_removals` nie ma już terminu przechowywania, usunąć ją całą.
+ * Bez zlecenia ustawienie nic nie daje. Obejmuje też synchronizację zdarzeń (nieobecności i czas na zadaniach).
+ */
+export async function applyPersonRemovalScope(
+  tx: Pick<Tx, "$executeRaw">,
+  organizationId: string,
+  employeeId: string,
+): Promise<void> {
+  await applyEventSyncScope(tx, organizationId);
+  await tx.$executeRaw`SELECT set_config('app.account_id', '', true),
+                              set_config('app.removed_employee_id', ${assertUuid(employeeId, "employeeId")}, true)`;
+}
+
+/**
  * Harmonogram e-maili z raportem obecności i czasu na zadaniach (ADR-0115). Czyści firmę i osobę w transakcji
  * i ustawia `app.report_scheduler = 'true'`, więc RLS pozwala tylko odczytać ustawienia e-maili wszystkich firm
  * i zmienić okres ostatniej wysyłki (wyzwalacz blokuje resztę kolumn). Inne tabele domenowe są wtedy niewidoczne.

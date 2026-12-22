@@ -5,16 +5,18 @@ import type { Me } from "@timotime/contracts";
 import { ApiFailure } from "./api";
 import type { Caller } from "./auth";
 import { config } from "./config";
-import { CORE_MACHINE_SCOPES, createMachineTokenProvider } from "./core-machine";
+import { CORE_DATA_REQUESTS_WRITE_SCOPE, CORE_MACHINE_SCOPES, createMachineTokenProvider } from "./core-machine";
 
-const machineTokenProvider = createMachineTokenProvider({
-  getConfig: () => ({
-    coreAuthUrl: config.coreAuthUrl,
-    coreApiUrl: config.coreApiUrl,
-    clientId: config.oauthClientId,
-    clientSecret: config.oauthClientSecret,
-  }),
-  scope: CORE_MACHINE_SCOPES,
+const getMachineConfig = () => ({
+  coreAuthUrl: config.coreAuthUrl,
+  coreApiUrl: config.coreApiUrl,
+  clientId: config.oauthClientId,
+  clientSecret: config.oauthClientSecret,
+});
+const machineTokenProvider = createMachineTokenProvider({ getConfig: getMachineConfig, scope: CORE_MACHINE_SCOPES });
+const dataRequestsTokenProvider = createMachineTokenProvider({
+  getConfig: getMachineConfig,
+  scope: CORE_DATA_REQUESTS_WRITE_SCOPE,
 });
 
 /**
@@ -61,9 +63,21 @@ export function getMachineCoreClient(): CoreClient {
   });
 }
 
-/** Czyści pamięć podręczną tokenu maszynowego (używane głównie w testach). */
+/**
+ * Klient Core API do potwierdzania usunięcia danych osób (ADR-0120). Zakres `core:data_requests.write` ma osobny token,
+ * więc jego brak w Core nie odbiera TimoTime pozostałych uprawnień. Zlecenia ponawia `createPersonRemovals`.
+ */
+export function getDataRequestsCoreClient(): CoreClient {
+  return createCoreClient({
+    baseUrl: config.coreApiUrl,
+    getAccessToken: () => dataRequestsTokenProvider.getAccessToken(),
+  });
+}
+
+/** Czyści pamięć podręczną tokenów maszynowych (używane głównie w testach). */
 export function resetMachineCoreTokenCache(): void {
   machineTokenProvider.clear();
+  dataRequestsTokenProvider.clear();
 }
 
 /**

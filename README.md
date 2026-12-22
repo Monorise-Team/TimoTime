@@ -149,6 +149,10 @@ Zdarzenia do Core wychodzą ze skrzynki nadawczej, a ponawianie w tle ustawia `T
 
 W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<id>`, parametr `?month=2026-11`, skrót `g c`, widoczny przy `trackOwnTime` albo `approveTime`) pokazuje dni i sumy w strefie firmy, pozwala zgłaszać i wycofywać poprawki wpisów, rozpatrywać zgłoszenia zespołu, zatwierdzać miesiące pojedynczo lub partiami, ponownie je otwierać z powodem oraz pobierać plik CSV.
 
+### Usunięcie danych osoby (K-26, ADR-0120)
+
+Gdy firma usunie w Core dane osoby, TimoTime od razu usuwa jej notatki, ustawienia i sesje. Ewidencję czasu pracy trzyma przez 10 lat, a potem usuwa ją sam i zgłasza to Core. Szczegóły: [`docs/agents/person-removals.md`](docs/agents/person-removals.md).
+
 ## Rejestracja uprawnień w MonoriseCore
 
 TimoTime deklaruje w kodzie (`packages/contracts/src/permissions.ts`) swój manifest uprawnień (`TIMOTIME_PERMISSION_MANIFEST`) oraz gotowe role produktu (`TIMOTIME_ROLE_TEMPLATES`: Pracownik i Kierownik). Polecenie rejestracji pobiera w MonoriseCore token maszynowy OAuth 2.1 (`grant_type=client_credentials`, zakres `core:permissions.register`), po czym wysyła najpierw manifest na `PUT /core/v1/products/timotime/permissions`, a następnie szablony ról na `PUT /core/v1/products/timotime/role-templates`. Operacja jest idempotentna: ponowne uruchomienie bez zmian niczego nie modyfikuje.

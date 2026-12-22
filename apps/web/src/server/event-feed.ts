@@ -19,6 +19,7 @@ import { config } from "./config";
 import { getMachineCoreClient } from "./core";
 import { getDb } from "./db";
 import { invalidatePermissionCache } from "./permissions";
+import { isPersonRemoved, removePersonInTx } from "./person-removals";
 import { trackOrganizationForReminders } from "./reminder-orgs";
 
 const CORE_EVENT_CONSUMER_NAME = "timotime";
@@ -44,6 +45,7 @@ interface TaskTimeDailyTotalKey {
 /** Minimalny podzbiór klienta transakcji potrzebny odbiorcy zdarzeń (ułatwia wstrzyknięcie atrapy w testach). */
 export interface EventFeedTx {
   $executeRaw?: Tx["$executeRaw"];
+  $queryRaw?: Tx["$queryRaw"];
   processedEvent: {
     findUnique(args: { where: { consumer_eventId: { consumer: string; eventId: string } } }): Promise<unknown | null>;
     create(args: { data: { consumer: string; eventId: string; processedAt: Date } }): Promise<unknown>;
@@ -198,7 +200,8 @@ function requireTaskTimeTxStores(tx: EventFeedTx): {
  *   nieobecności w `employee_absences` pod RLS i utrzymuje wersję/tombstone w `event_resource_versions`,
  *   aby spóźnione starsze zdarzenie nigdy nie odtworzyło odwołanej nieobecności,
  * - `kivotasks.time_log.daily_total_changed` (K-10, ADR-0115): zapisuje dzienną sumę czasu osoby na zadaniach
- *   w `task_time_daily_totals`; wersja zasobu leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej.
+ *   w `task_time_daily_totals`; wersja zasobu leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej,
+ * - `organization.employee.anonymized` (K-26, ADR-0120): usuwa dane osoby i zapisuje zlecenie do potwierdzenia w Core.
  */
 export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
   return createEventConsumer<EventFeedTx, typeof TIMOTIME_EVENT_CATALOG.definitions>({
@@ -261,6 +264,21 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           });
         }
       },
+      "organization.employee.anonymized": async (event, { tx }) => {
+        if (!event.organizationId || event.source !== "core" || event.resourceType !== "employee") return;
+        if (!tx.$executeRaw || !tx.$queryRaw) {
+          throw new Error("Klient transakcji kanału zdarzeń nie pozwala usunąć danych osoby");
+        }
+        await removePersonInTx(
+          { $executeRaw: tx.$executeRaw.bind(tx), $queryRaw: tx.$queryRaw.bind(tx) },
+          {
+            requestId: event.data.requestId,
+            organizationId: event.organizationId,
+            employeeId: event.resourceId,
+            accountId: event.data.accountId,
+          },
+        );
+      },
       "hirahr.absence.approved": async (event, { tx, consumer }) => {
         if (!event.organizationId) {
           throw new Error("Zdarzenie hirahr.absence.approved wymaga organizationId");
@@ -268,6 +286,8 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
         if (event.resourceType !== ABSENCE_RESOURCE_TYPE) {
           throw new Error(`Nieoczekiwany resourceType w hirahr.absence.approved: ${event.resourceType}`);
         }
+        // Spóźniona nieobecność nie przywraca danych osoby, której dane już usunięto (K-26)
+        if (await isPersonRemoved(tx, event.organizationId, event.data.employeeId)) return;
         const stores = requireAbsenceTxStores(tx);
         await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
         if (!(await claimAbsenceVersion(stores, consumer, event.resourceId, event.resourceVersion))) return;
@@ -362,6 +382,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           console.warn("[timotime.events] Pominięto dzienną sumę z KivoTasks z niezgodnym zasobem.");
           return;
         }
+        if (await isPersonRemoved(tx, event.organizationId, employeeId)) return;
         const stores = requireTaskTimeTxStores(tx);
         await applyEventSyncScope({ $executeRaw: stores.$executeRaw }, event.organizationId);
         const lockKey = `task-time-version:${event.organizationId}:${event.resourceId}`;

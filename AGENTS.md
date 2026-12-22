@@ -98,10 +98,11 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie (ADR-0095). Logowa
 
 - `pnpm check` wymaga uruchomionej lokalnej bazy PostgreSQL (`pnpm db:up && pnpm db:migrate`).
 - Zmiany w logowaniu, uprawnieniach i strukturze bazy scalane są dopiero po zgodzie właściciela projektu.
-- Token maszynowy serwera (`timotime-web`, `apps/web/src/server/core-machine.ts`) korzysta z zakresów `core:permissions.read core:directory.read core:events.read core:events.publish core:notifications.send core:audit.write`.
+- Token maszynowy serwera (`timotime-web`, `apps/web/src/server/core-machine.ts`) korzysta z zakresów `core:permissions.read core:directory.read core:events.read core:events.publish core:notifications.send core:audit.write`; osobny token ma `core:data_requests.write`.
 - Odbiorca kanału zdarzeń Core (`apps/web/src/server/event-feed.ts`) obsługuje `organization.permissions.changed`, `organization.calendar.updated` (ADR-0107, unieważnia cache kalendarza w `apps/web/src/server/company-calendar.ts`) oraz `hirahr.absence.approved` / `hirahr.absence.cancelled` (K-05, ADR-0105) z tombstonem wersji w `event_resource_versions`; TimoTime nie przechowuje ani nie pokazuje rodzaju nieobecności (tylko „Nieobecność”). Obsługuje też `kivotasks.time_log.daily_total_changed` (K-10, ADR-0115): dzienne sumy czasu na zadaniach z wersją w tym samym wierszu `task_time_daily_totals`.
 - Raport „Obecność a czas na zadaniach” (`apps/web/src/server/reconciliation.ts`, czyste reguły w `reconciliation-rules.ts`), plik CSV z wpisem w dzienniku Core (`audit-log.ts`) i e-maile z linkiem do raportu (`report-email.ts`, kategoria `timotime.reports`, `TIMOTIME_REPORT_EMAILS_INTERVAL_MS`); opis w README.
 - Miesiąc czasu pracy (K-11, ADR-0122): poprawki, zatwierdzanie i zdarzenia dla HiraHR (`timesheets.ts`, `time-corrections.ts`, `outbox.ts`, `TIMOTIME_OUTBOX_INTERVAL_MS`); przed zmianą przeczytaj [docs/agents/timesheets.md](docs/agents/timesheets.md).
+- Usunięcie danych osoby (K-26, ADR-0120, `person-removals.ts`, `TIMOTIME_PERSON_REMOVALS_INTERVAL_MS`): każda nowa tabela z danymi osoby musi się w nim znaleźć; zasady w [docs/agents/person-removals.md](docs/agents/person-removals.md).
 - Zadanie w tle wysyłające przypomnienia e-mail (`timotime.reminders`, `TIMOTIME_REMINDERS_INTERVAL_MS`, domyślnie co 5 min) startuje w `apps/web/src/instrumentation.ts`; szczegóły w [docs/agents/reminders.md](docs/agents/reminders.md).
 
 ## Polecenia
