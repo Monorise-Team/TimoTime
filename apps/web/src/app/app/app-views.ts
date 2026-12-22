@@ -2,14 +2,61 @@ import { ApiError, type TimeEntry, type TimeEntryKind } from "@timotime/client";
 import type { BadgeTone } from "@monorise-team/ui";
 import { entryDurationMs, formatDuration, formatTime } from "@/lib/time-format";
 
-export type AppView = "my-time" | "team" | "reports" | "appearance";
+export type AppView = "my-time" | "team" | "reports" | "settings";
+
+export type SettingsSection = "appearance" | "report-email";
+
+export const DEFAULT_SETTINGS_SECTION: SettingsSection = "appearance";
 
 export const VIEW_HASHES: Record<AppView, string> = {
   "my-time": "#moj-czas",
   team: "#zespol",
   reports: "#raporty",
-  appearance: "#wyglad",
+  settings: "#ustawienia",
 };
+
+export const SETTINGS_SECTION_HASHES: Record<SettingsSection, string> = {
+  appearance: "#ustawienia/wyglad",
+  "report-email": "#ustawienia/e-mail-z-raportem",
+};
+
+const LEGACY_APPEARANCE_HASH = "#wyglad";
+
+export interface SettingsSectionMeta {
+  readonly id: SettingsSection;
+  readonly label: string;
+  readonly description: string;
+  readonly href: string;
+  readonly keywords: readonly string[];
+  readonly shortcut?: string;
+}
+
+export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
+  {
+    id: "appearance",
+    label: "Wygląd",
+    description: "Tylko dla Ciebie, w tej przeglądarce. Zmiany działają od razu.",
+    href: SETTINGS_SECTION_HASHES.appearance,
+    keywords: ["wyglad", "motyw", "ciemny", "jasny", "tapeta", "ustawienia"],
+    shortcut: "g w",
+  },
+  {
+    id: "report-email",
+    label: "E-mail z raportem",
+    description:
+      "Tylko dla Ciebie. E-mail przychodzi o 9:00 czasu firmy z linkiem do raportu za poprzedni tydzień albo miesiąc i nie zawiera liczb ani nazwisk.",
+    href: SETTINGS_SECTION_HASHES["report-email"],
+    keywords: ["email", "e-mail", "raport", "powiadomienia", "wysylka", "ustawienia"],
+  },
+];
+
+/** Zwraca sekcje ustawień widoczne dla bieżącej osoby (w kolejności wyświetlania). */
+export function getVisibleSettingsSections(capabilities: { canViewReports?: boolean }): readonly SettingsSectionMeta[] {
+  return SETTINGS_SECTIONS.filter((section) => {
+    if (section.id === "report-email") return Boolean(capabilities.canViewReports);
+    return true;
+  });
+}
 
 export const DEFAULT_NO_ACCESS_MESSAGE = "TimoTime nie jest włączony dla Twojego konta. Poproś Ownera firmy o dostęp.";
 
@@ -47,15 +94,21 @@ export function isAccessDeniedError(error: unknown): error is ApiError {
 }
 
 /**
- * Zamienia fragment adresu (`#moj-czas`, `#zespol`, `#raporty`, `#wyglad`) na aktywny widok aplikacji.
- * Nieznany fragment albo widok bez wymaganego uprawnienia wraca do widoku „Mój czas”.
+ * Zamienia fragment adresu (`#moj-czas`, `#zespol`, `#raporty`, `#ustawienia`, `#ustawienia/*`, `#wyglad`)
+ * na aktywny widok aplikacji. Nieznany fragment albo widok bez wymaganego uprawnienia wraca do widoku „Mój czas”.
  */
 export function parseViewFromHash(
   hash: string,
   capabilities: { canViewTeam: boolean; canViewReports?: boolean; canTrackOwn?: boolean },
 ): AppView {
   const normalized = hash.trim().toLowerCase();
-  if (normalized === VIEW_HASHES.appearance) return "appearance";
+  if (
+    normalized === VIEW_HASHES.settings ||
+    normalized.startsWith(`${VIEW_HASHES.settings}/`) ||
+    normalized === LEGACY_APPEARANCE_HASH
+  ) {
+    return "settings";
+  }
   if (normalized === VIEW_HASHES.team && capabilities.canViewTeam) return "team";
   if (normalized === VIEW_HASHES.reports && capabilities.canViewReports) return "reports";
   if (normalized === VIEW_HASHES["my-time"]) return "my-time";
@@ -64,6 +117,21 @@ export function parseViewFromHash(
     if (capabilities.canViewReports) return "reports";
   }
   return "my-time";
+}
+
+/**
+ * Rozpoznaje aktywną sekcję w widoku „Ustawienia”. Nieznana sekcja albo sekcja bez wymaganego uprawnienia
+ * wraca do domyślnej sekcji „Wygląd”.
+ */
+export function parseSettingsSectionFromHash(
+  hash: string,
+  capabilities: { canViewReports?: boolean },
+): SettingsSection {
+  const normalized = hash.trim().toLowerCase();
+  if (normalized === SETTINGS_SECTION_HASHES["report-email"] && capabilities.canViewReports) {
+    return "report-email";
+  }
+  return DEFAULT_SETTINGS_SECTION;
 }
 
 /** Tytuł powiadomienia po rozpoczęciu nowego wpisu (np. „Praca rozpoczęta o 09:02”). */

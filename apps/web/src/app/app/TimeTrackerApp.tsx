@@ -11,24 +11,27 @@ import {
 import { productThemes, ThemeProvider, ToastProvider, useToast } from "@monorise-team/ui";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { currentWeekRange, groupEntriesByDay, localDateKey, todayRange } from "@/lib/time-format";
-import { AppearanceView } from "./AppearanceView";
 import { MyTimeView } from "./MyTimeView";
 import { ReportsView } from "./ReportsView";
+import { SettingsView } from "./SettingsView";
 import { LoadErrorView, LoadingView, NoAccessView, SignedOutView } from "./SignedOutView";
 import { TeamView } from "./TeamView";
 import { TimoTimeShell } from "./TimoTimeShell";
 import {
   AUTH_ERROR_MESSAGES,
   DEFAULT_NO_ACCESS_MESSAGE,
+  SETTINGS_SECTION_HASHES,
   VIEW_HASHES,
   buildSignInHref,
   formatStartToastTitle,
   formatStopToastTitle,
   isAccessDeniedError,
   parseReminderDeepLink,
+  parseSettingsSectionFromHash,
   parseViewFromHash,
   readClock,
   type AppView,
+  type SettingsSection,
 } from "./app-views";
 import { parseReportPeriodParam } from "./reconciliation-helpers";
 
@@ -360,6 +363,13 @@ function TimeTrackerContent() {
     }
   }, []);
 
+  const navigateToSettings = useCallback((section: SettingsSection) => {
+    const nextHash = SETTINGS_SECTION_HASHES[section];
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }, []);
+
   const dismissActionError = useCallback(() => {
     setActionError(null);
   }, []);
@@ -430,6 +440,7 @@ function TimeTrackerContent() {
   }
 
   const activeView = parseViewFromHash(hash, { canViewTeam, canViewReports, canTrackOwn });
+  const activeSettingsSection = parseSettingsSectionFromHash(hash, { canViewReports });
 
   return (
     <TimoTimeShell
@@ -446,13 +457,21 @@ function TimeTrackerContent() {
       actionError={actionError}
       onDismissActionError={dismissActionError}
       onNavigate={navigateTo}
+      onNavigateSettings={navigateToSettings}
       onStart={handleStartClick}
       onStop={handleStopClick}
       onRefresh={handleRefreshClick}
       onSignOut={handleSignOutClick}
     >
-      {activeView === "appearance" ? (
-        <AppearanceView />
+      {activeView === "settings" ? (
+        <SettingsView
+          client={client}
+          section={activeSettingsSection}
+          canViewReports={canViewReports}
+          onSectionChange={navigateToSettings}
+          onUnauthorized={handleUnauthorized}
+          refreshSignal={teamRefreshSignal}
+        />
       ) : activeView === "team" ? (
         <TeamView client={client} onUnauthorized={handleUnauthorized} refreshSignal={teamRefreshSignal} />
       ) : activeView === "reports" ? (

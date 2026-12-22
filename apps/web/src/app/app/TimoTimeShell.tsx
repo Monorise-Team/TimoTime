@@ -32,15 +32,23 @@ import {
   Home,
   Keyboard,
   LogOut,
+  Mail,
   Palette,
   Play,
   RefreshCw,
+  Settings,
   Square,
   Users,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { appSwitchHref } from "./app-links";
-import { VIEW_HASHES, buildSwitchAccountHref, type AppView } from "./app-views";
+import {
+  VIEW_HASHES,
+  buildSwitchAccountHref,
+  getVisibleSettingsSections,
+  type AppView,
+  type SettingsSection,
+} from "./app-views";
 
 function switchAccount() {
   window.location.assign(buildSwitchAccountHref(window.location));
@@ -60,6 +68,7 @@ export interface TimoTimeShellProps {
   actionError: string | null;
   onDismissActionError: () => void;
   onNavigate: (view: AppView) => void;
+  onNavigateSettings: (section: SettingsSection) => void;
   onStart: (kind: TimeEntryKind) => void;
   onStop: () => void;
   onRefresh: () => void;
@@ -85,6 +94,7 @@ export function TimoTimeShell({
   actionError,
   onDismissActionError,
   onNavigate,
+  onNavigateSettings,
   onStart,
   onStop,
   onRefresh,
@@ -99,9 +109,10 @@ export function TimoTimeShell({
       { shortcut: "g m", handler: () => onNavigate("my-time") },
       ...(canViewTeam ? [{ shortcut: "g z", handler: () => onNavigate("team") }] : []),
       ...(canViewReports ? [{ shortcut: "g r", handler: () => onNavigate("reports") }] : []),
-      { shortcut: "g w", handler: () => onNavigate("appearance") },
+      { shortcut: "g o", handler: () => onNavigate("settings") },
+      { shortcut: "g w", handler: () => onNavigateSettings("appearance") },
     ],
-    [canViewReports, canViewTeam, onNavigate],
+    [canViewReports, canViewTeam, onNavigate, onNavigateSettings],
   );
 
   useHotkeys(hotkeys, { ignoreWhenModalOpen: true });
@@ -141,13 +152,21 @@ export function TimoTimeShell({
           ]
         : []),
       {
-        id: "go-appearance",
-        label: "Wygląd",
-        icon: <Palette size={16} aria-hidden />,
-        shortcut: "g w",
-        keywords: ["wyglad", "motyw", "ciemny", "jasny", "tapeta", "ustawienia"],
-        onSelect: () => onNavigate("appearance"),
+        id: "go-settings",
+        label: "Ustawienia",
+        icon: <Settings size={16} aria-hidden />,
+        shortcut: "g o",
+        keywords: ["ustawienia", "opcje", "settings"],
+        onSelect: () => onNavigate("settings"),
       },
+      ...getVisibleSettingsSections({ canViewReports }).map((section) => ({
+        id: `go-settings-${section.id}`,
+        label: section.label,
+        icon: section.id === "report-email" ? <Mail size={16} aria-hidden /> : <Palette size={16} aria-hidden />,
+        shortcut: section.shortcut,
+        keywords: [...section.keywords],
+        onSelect: () => onNavigateSettings(section.id),
+      })),
       {
         id: "go-shortcuts",
         label: "Skróty klawiszowe",
@@ -244,6 +263,7 @@ export function TimoTimeShell({
     canViewTeam,
     hasActiveEntry,
     onNavigate,
+    onNavigateSettings,
     onRefresh,
     onSignOut,
     onStart,
@@ -265,6 +285,7 @@ export function TimoTimeShell({
           { label: "Mój czas", shortcut: "g m" },
           ...(canViewTeam ? [{ label: "Zespół", shortcut: "g z" }] : []),
           ...(canViewReports ? [{ label: "Raport", shortcut: "g r" }] : []),
+          { label: "Ustawienia", shortcut: "g o" },
           { label: "Wygląd", shortcut: "g w" },
         ],
       },
@@ -374,10 +395,10 @@ function SidebarFooter({ view, busy, onSignOut }: { view: AppView; busy: boolean
   return (
     <div className={cn("flex w-full flex-col gap-1", collapsed && "items-center")}>
       <SidebarLink
-        href={VIEW_HASHES.appearance}
-        icon={<Palette aria-hidden />}
-        label="Wygląd"
-        active={view === "appearance"}
+        href={VIEW_HASHES.settings}
+        icon={<Settings aria-hidden />}
+        label="Ustawienia"
+        active={view === "settings"}
       />
       <SidebarItem
         icon={<ArrowLeftRight aria-hidden />}

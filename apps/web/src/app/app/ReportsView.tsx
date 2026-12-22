@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  ApiError,
-  type ReconciliationFlag,
-  type ReconciliationReport,
-  type ReportEmailSettings,
-  type TimoTimeClient,
-} from "@timotime/client";
+import { ApiError, type ReconciliationFlag, type ReconciliationReport, type TimoTimeClient } from "@timotime/client";
 import type { ReconciliationPeriodType } from "@timotime/contracts";
 import {
   Badge,
@@ -14,15 +8,12 @@ import {
   Button,
   Card,
   CardHeader,
-  CardTitle,
   EmptyState,
-  Select,
   Skeleton,
   Tabs,
   TabsList,
   TabsTrigger,
   cn,
-  useToast,
   type BadgeTone,
 } from "@monorise-team/ui";
 import {
@@ -33,16 +24,14 @@ import {
   CircleAlert,
   Download,
   FileSpreadsheet,
-  Mail,
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatDayHeading } from "@/lib/time-format";
+import { SETTINGS_SECTION_HASHES } from "./app-views";
 import {
-  MONTH_DAY_OPTIONS,
   RECONCILIATION_FLAG_LABELS,
-  WEEKDAY_OPTIONS,
   buildReportPeriodUrl,
   countMarkedDays,
   formatMarkedDaysCount,
@@ -61,8 +50,6 @@ export interface ReportsViewProps {
   refreshSignal: number;
 }
 
-type EmailMode = "OFF" | "WEEKLY" | "MONTHLY";
-
 interface ReportLoadError {
   readonly message: string;
   readonly isInvalidPeriod: boolean;
@@ -80,26 +67,8 @@ const FLAG_ICONS: Record<ReconciliationFlag, ReactNode> = {
   ABSENCE: <CalendarOff className="size-3.5" aria-hidden />,
 };
 
-function applyEmailSettingsToState(
-  settings: ReportEmailSettings | null,
-  setters: {
-    setEmailMode: (mode: EmailMode) => void;
-    setWeekday: (day: number) => void;
-    setMonthDay: (day: number) => void;
-  },
-) {
-  if (!settings) {
-    setters.setEmailMode("OFF");
-    return;
-  }
-  setters.setEmailMode(settings.frequency);
-  if (settings.weekday !== null) setters.setWeekday(settings.weekday);
-  if (settings.monthDay !== null) setters.setMonthDay(settings.monthDay);
-}
-
-/** Widok „Raport”: obecność a czas na zadaniach (tydzień lub miesiąc), CSV oraz e-mail z raportem. */
+/** Widok „Raport”: obecność a czas na zadaniach (tydzień lub miesiąc) oraz eksport CSV. */
 export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, refreshSignal }: ReportsViewProps) {
-  const { toast } = useToast();
   const tableHeadingId = useId();
 
   const [requestedPeriod, setRequestedPeriod] = useState<string | undefined>(initialPeriod ?? undefined);
@@ -108,13 +77,6 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ReportLoadError | null>(null);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
-
-  const [emailMode, setEmailMode] = useState<EmailMode>("OFF");
-  const [weekday, setWeekday] = useState(1);
-  const [monthDay, setMonthDay] = useState(1);
-  const [emailLoading, setEmailLoading] = useState(true);
-  const [emailSaving, setEmailSaving] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
 
   // Okres z adresu tylko przy otwarciu widoku: późniejsze zmiany `?period=` robi sam widok przez `replaceState`
   const [startPeriod] = useState(initialPeriod);
@@ -158,23 +120,6 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
     [client, onUnauthorized],
   );
 
-  const loadEmailSettings = useCallback(async () => {
-    setEmailLoading(true);
-    setEmailError(null);
-    try {
-      const settings = await client.reports.email();
-      applyEmailSettingsToState(settings, { setEmailMode, setWeekday, setMonthDay });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      setEmailError(err instanceof Error ? err.message : "Nie udało się wczytać ustawień e-maila.");
-    } finally {
-      setEmailLoading(false);
-    }
-  }, [client, onUnauthorized]);
-
   useEffect(() => {
     let cancelled = false;
     const seq = ++reportSeqRef.current;
@@ -200,24 +145,6 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
       },
     );
 
-    client.reports.email().then(
-      (settings) => {
-        if (cancelled) return;
-        applyEmailSettingsToState(settings, { setEmailMode, setWeekday, setMonthDay });
-        setEmailError(null);
-        setEmailLoading(false);
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          onUnauthorized();
-          return;
-        }
-        setEmailError(err instanceof Error ? err.message : "Nie udało się wczytać ustawień e-maila.");
-        setEmailLoading(false);
-      },
-    );
-
     return () => {
       cancelled = true;
     };
@@ -227,8 +154,7 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
     if (refreshSignal === lastRefreshSignal.current) return;
     lastRefreshSignal.current = refreshSignal;
     void loadReport(report?.period.key ?? requestedPeriod, { isRefresh: true });
-    void loadEmailSettings();
-  }, [loadEmailSettings, loadReport, refreshSignal, report?.period.key, requestedPeriod]);
+  }, [loadReport, refreshSignal, report?.period.key, requestedPeriod]);
 
   const selectPeriod = useCallback(
     (nextPeriod: string | undefined) => {
@@ -264,52 +190,6 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
       return next;
     });
   }, []);
-
-  const handleSaveEmail = useCallback(
-    async (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      setEmailSaving(true);
-      try {
-        if (emailMode === "OFF") {
-          await client.reports.disableEmail();
-          toast({
-            title: "E-mail z raportem został wyłączony",
-            tone: "success",
-          });
-        } else if (emailMode === "WEEKLY") {
-          const saved = await client.reports.setEmail({ frequency: "WEEKLY", weekday });
-          applyEmailSettingsToState(saved, { setEmailMode, setWeekday, setMonthDay });
-          const weekdayLabel = WEEKDAY_OPTIONS.find((item) => item.value === weekday)?.accusative ?? "";
-          toast({
-            title: "Zapisano ustawienia e-maila z raportem",
-            description: `Wysyłka co tydzień ${weekdayLabel} o 9:00 czasu firmy.`,
-            tone: "success",
-          });
-        } else {
-          const saved = await client.reports.setEmail({ frequency: "MONTHLY", monthDay });
-          applyEmailSettingsToState(saved, { setEmailMode, setWeekday, setMonthDay });
-          toast({
-            title: "Zapisano ustawienia e-maila z raportem",
-            description: `Wysyłka co miesiąc, ${monthDay}. dnia miesiąca o 9:00 czasu firmy.`,
-            tone: "success",
-          });
-        }
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          onUnauthorized();
-          return;
-        }
-        toast({
-          title: "Nie udało się zapisać ustawień e-maila",
-          description: err instanceof Error ? err.message : "Spróbuj ponownie.",
-          tone: "danger",
-        });
-      } finally {
-        setEmailSaving(false);
-      }
-    },
-    [client, emailMode, monthDay, onUnauthorized, toast, weekday],
-  );
 
   const activePeriodType: ReconciliationPeriodType = report?.period.type ?? "WEEK";
   const totalMarkedDays = report ? report.persons.reduce((sum, person) => sum + countMarkedDays(person.days), 0) : 0;
@@ -480,89 +360,16 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
         </div>
       </Card>
 
-      <Card surface="middle" className="flex flex-col">
-        <CardHeader className="justify-between">
-          <div className="flex items-center gap-2">
-            <Mail className="size-4 text-text-secondary" aria-hidden />
-            <CardTitle>E-mail z raportem</CardTitle>
-          </div>
-        </CardHeader>
-
-        <div className="flex flex-col gap-4 p-4">
-          <p className="text-sm text-text-secondary">
-            E-mail przychodzi o 9:00 czasu firmy z linkiem do raportu za poprzedni tydzień albo miesiąc i nie zawiera
-            liczb ani nazwisk.
-          </p>
-
-          {emailLoading ? (
-            <div className="flex flex-col gap-3" aria-busy="true" aria-label="Wczytywanie ustawień e-maila">
-              <Skeleton className="h-9 w-72" />
-              <Skeleton className="h-10 w-64" />
-            </div>
-          ) : emailError ? (
-            <Banner
-              tone="danger"
-              title="Nie udało się wczytać ustawień e-maila"
-              message={emailError}
-              action={{ label: "Spróbuj ponownie", onClick: () => void loadEmailSettings() }}
-            />
-          ) : (
-            <form onSubmit={(event) => void handleSaveEmail(event)} className="flex flex-col items-start gap-4">
-              <Tabs value={emailMode} onValueChange={(value) => setEmailMode(value as EmailMode)}>
-                <TabsList aria-label="Częstotliwość e-maila z raportem">
-                  <TabsTrigger value="OFF" disabled={emailSaving}>
-                    Wyłączony
-                  </TabsTrigger>
-                  <TabsTrigger value="WEEKLY" disabled={emailSaving}>
-                    Co tydzień
-                  </TabsTrigger>
-                  <TabsTrigger value="MONTHLY" disabled={emailSaving}>
-                    Co miesiąc
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-
-              {emailMode === "WEEKLY" ? (
-                <div className="w-full max-w-xs">
-                  <Select
-                    label="Dzień tygodnia"
-                    value={String(weekday)}
-                    onChange={(event) => setWeekday(Number(event.target.value))}
-                    disabled={emailSaving}
-                  >
-                    {WEEKDAY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              ) : null}
-
-              {emailMode === "MONTHLY" ? (
-                <div className="w-full max-w-xs">
-                  <Select
-                    label="Dzień miesiąca"
-                    value={String(monthDay)}
-                    onChange={(event) => setMonthDay(Number(event.target.value))}
-                    disabled={emailSaving}
-                  >
-                    {MONTH_DAY_OPTIONS.map((day) => (
-                      <option key={day} value={day}>
-                        {day}. dzień miesiąca
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              ) : null}
-
-              <Button type="submit" variant="primary" size="md" disabled={emailSaving}>
-                {emailSaving ? "Zapisywanie…" : "Zapisz"}
-              </Button>
-            </form>
-          )}
-        </div>
-      </Card>
+      <p className="text-sm text-text-secondary">
+        Raport może też przychodzić e-mailem. Ustawisz to w{" "}
+        <a
+          href={SETTINGS_SECTION_HASHES["report-email"]}
+          className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong"
+        >
+          Ustawieniach
+        </a>
+        .
+      </p>
     </div>
   );
 }
