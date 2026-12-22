@@ -157,7 +157,7 @@ export function ReportEmailSettings({ client, onUnauthorized, refreshSignal }: R
         ) : (
           <form onSubmit={(event) => void handleSaveEmail(event)} className="flex flex-col items-start gap-4">
             <Tabs value={emailMode} onValueChange={(value) => setEmailMode(value as EmailMode)}>
-              <TabsList aria-label="Częstotliwość e-maila z raportem">
+              <TabsList aria-label="Częstotliwość e-maila z raportem" className="flex-wrap">
                 <TabsTrigger value="OFF" disabled={emailSaving}>
                   Wyłączony
                 </TabsTrigger>
