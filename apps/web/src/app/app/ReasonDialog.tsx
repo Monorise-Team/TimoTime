@@ -74,6 +74,7 @@ export function ReasonDialog({
           error={error}
           disabled={submitting}
           required
+          autoFocus
         />
       </form>
     </Dialog>

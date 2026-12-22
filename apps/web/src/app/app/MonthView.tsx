@@ -123,33 +123,36 @@ export function MonthView({
           <div />
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
+            aria-label="Poprzedni miesiąc"
             icon={<ChevronLeft aria-hidden />}
-            onClick={() => navForCurrentMonth && selectMonth(navForCurrentMonth.previousMonth)}
-            disabled={!navForCurrentMonth}
+            onClick={() => selectMonth(navForCurrentMonth?.previousMonth ?? previousMonthKey(selectedMonth))}
           >
-            Poprzedni
+            <span className="hidden sm:inline">Poprzedni</span>
           </Button>
-          <span className="min-w-36 text-center text-sm font-medium text-text-primary tabular-nums" aria-live="polite">
+          <span className="min-w-32 text-center text-sm font-medium text-text-primary tabular-nums" aria-live="polite">
             {formatMonthHeading(selectedMonth)}
           </span>
           <Button
             variant="outline"
             size="sm"
+            aria-label="Następny miesiąc"
             onClick={() => navForCurrentMonth?.nextMonth && selectMonth(navForCurrentMonth.nextMonth)}
             disabled={!navForCurrentMonth || navForCurrentMonth.nextMonth === null}
           >
-            Następny
+            <span className="hidden sm:inline">Następny</span>
             <ChevronRight aria-hidden />
           </Button>
         </div>
       </div>
 
+      {/* Klucz z miesiącem: dane i zaznaczenia poprzedniego miesiąca nie zostają na ekranie przy zmianie. */}
       {route.kind === "person" ? (
         <PersonMonth
+          key={`${route.employeeId}:${selectedMonth}`}
           client={client}
           month={selectedMonth}
           employeeId={route.employeeId}
@@ -161,6 +164,7 @@ export function MonthView({
         />
       ) : route.kind === "team" ? (
         <TeamMonth
+          key={selectedMonth}
           client={client}
           month={selectedMonth}
           isDefaultMonth={usingDefaultMonth && !fallbackTried}
@@ -172,6 +176,7 @@ export function MonthView({
         />
       ) : (
         <MyMonth
+          key={selectedMonth}
           client={client}
           month={selectedMonth}
           isDefaultMonth={usingDefaultMonth && !fallbackTried}

@@ -210,7 +210,6 @@ export function TimesheetDaysTable({
                           <span>Nieobecność</span>
                         </Badge>
                       ) : null}
-                      {!day.dayOff && !day.absent ? <span className="text-xs text-text-tertiary">Brak</span> : null}
                     </div>
                   </td>
                 </tr>

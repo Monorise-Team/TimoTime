@@ -54,6 +54,14 @@ interface SkippedPerson {
   readonly reason: string;
 }
 
+/** Pobiera plik z adresu API tak jak link z atrybutem `download` (pozycja menu nie może być linkiem). */
+function downloadFile(url: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "";
+  link.click();
+}
+
 /** Lista miesięcy zespołu w zakresie zatwierdzania: przeszkody, zaznaczanie, zatwierdzanie partiami i CSV. */
 export function TeamMonth({
   client,
@@ -294,15 +302,11 @@ export function TeamMonth({
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem asChild>
-                <a href={client.team.monthCsvUrl(data.month, "SUMMARY")} download>
-                  Jeden wiersz na osobę
-                </a>
+              <MenuItem onSelect={() => downloadFile(client.team.monthCsvUrl(data.month, "SUMMARY"))}>
+                Jeden wiersz na osobę
               </MenuItem>
-              <MenuItem asChild>
-                <a href={client.team.monthCsvUrl(data.month, "DAYS")} download>
-                  Jeden wiersz na dzień
-                </a>
+              <MenuItem onSelect={() => downloadFile(client.team.monthCsvUrl(data.month, "DAYS"))}>
+                Jeden wiersz na dzień
               </MenuItem>
             </MenuContent>
           </Menu>
@@ -356,9 +360,6 @@ export function TeamMonth({
                     <th scope="col" className="px-3 py-2.5 text-right whitespace-nowrap">
                       Dni wolne
                     </th>
-                    <th scope="col" className="py-2.5 pl-3 text-left whitespace-nowrap">
-                      Przeszkody
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -394,6 +395,9 @@ export function TeamMonth({
                           <Badge tone={TIMESHEET_STATE_TONES[person.state]} className="px-2">
                             {TIMESHEET_STATE_LABELS[person.state]}
                           </Badge>
+                          {blockers.length > 0 ? (
+                            <p className="mt-1 text-xs text-text-secondary">{blockers.join(", ")}</p>
+                          ) : null}
                         </td>
                         <td
                           className={`px-3 py-2.5 text-right whitespace-nowrap tabular-nums ${
@@ -431,9 +435,6 @@ export function TeamMonth({
                           }`}
                         >
                           {formatMinutes(person.totals.dayOffWorkMinutes)}
-                        </td>
-                        <td className="py-2.5 pl-3 text-left text-xs text-text-secondary">
-                          {blockers.length > 0 ? blockers.join(", ") : <span className="text-text-tertiary">Brak</span>}
                         </td>
                       </tr>
                     );
