@@ -1,0 +1,186 @@
+"use client";
+
+import type { TimoTimeClient } from "@timotime/client";
+import { Button, Tabs, TabsList, TabsTrigger } from "@monorise-team/ui";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { useCallback, useState } from "react";
+import { MyMonth, type PeriodNavInfo } from "./MyMonth";
+import { PersonMonth } from "./PersonMonth";
+import { TeamMonth } from "./TeamMonth";
+import { MONTH_TEAM_HASH, VIEW_HASHES, type MonthRoute } from "./app-views";
+import {
+  buildMonthUrl,
+  currentBrowserMonth,
+  formatMonthHeading,
+  parseMonthParam,
+  previousMonthKey,
+} from "./month-helpers";
+
+export interface MonthViewProps {
+  client: TimoTimeClient;
+  route: MonthRoute;
+  initialMonth: string | null;
+  canTrackOwn: boolean;
+  canApproveTime: boolean;
+  canExport: boolean;
+  onUnauthorized: () => void;
+  /** Zwiększany przez paletę poleceń („Odśwież”), aby przeładować bieżący widok miesiąca. */
+  refreshSignal: number;
+}
+
+/** Widok „Miesiąc”: nawigacja między miesiącami, zakładki „Mój miesiąc” / „Zespół” i podwidoki. */
+export function MonthView({
+  client,
+  route,
+  initialMonth,
+  canTrackOwn,
+  canApproveTime,
+  canExport,
+  onUnauthorized,
+  refreshSignal,
+}: MonthViewProps) {
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return parseMonthParam(window.location.search) ?? initialMonth ?? currentBrowserMonth();
+    }
+    return initialMonth ?? currentBrowserMonth();
+  });
+  const [usingDefaultMonth, setUsingDefaultMonth] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return parseMonthParam(window.location.search) === null && initialMonth === null;
+    }
+    return initialMonth === null;
+  });
+  const [fallbackTried, setFallbackTried] = useState(false);
+  const [periodNav, setPeriodNav] = useState<PeriodNavInfo | null>(null);
+  const [localRefresh, setLocalRefresh] = useState(0);
+
+  const selectMonth = useCallback((nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    setUsingDefaultMonth(false);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", buildMonthUrl(window.location, nextMonth));
+    }
+  }, []);
+
+  const handleFallbackPreviousMonth = useCallback(() => {
+    if (fallbackTried) return;
+    setFallbackTried(true);
+    setUsingDefaultMonth(false);
+    const prev = previousMonthKey(selectedMonth);
+    setSelectedMonth(prev);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", buildMonthUrl(window.location, prev));
+    }
+  }, [fallbackTried, selectedMonth]);
+
+  const handlePeriodLoaded = useCallback((nav: PeriodNavInfo) => {
+    setPeriodNav(nav);
+  }, []);
+
+  const handleTabChange = useCallback(
+    (value: string) => {
+      const nextHash = value === "team" ? MONTH_TEAM_HASH : VIEW_HASHES.month;
+      if (typeof window !== "undefined") {
+        const nextUrl = buildMonthUrl(window.location, selectedMonth, nextHash);
+        if (window.location.hash !== nextHash) {
+          window.location.hash = nextHash;
+        }
+        window.history.replaceState(null, "", nextUrl);
+      }
+    },
+    [selectedMonth],
+  );
+
+  const activeTab = route.kind === "mine" ? "mine" : "team";
+  const showTabs = canTrackOwn && canApproveTime;
+  const combinedRefreshSignal = refreshSignal + localRefresh;
+  const navForCurrentMonth = periodNav?.month === selectedMonth ? periodNav : null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold text-text-primary">Miesiąc</h1>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<RefreshCw aria-hidden />}
+          onClick={() => setLocalRefresh((value) => value + 1)}
+        >
+          Odśwież
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {showTabs ? (
+          <Tabs value={activeTab} onValueChange={handleTabChange}>
+            <TabsList aria-label="Zakres miesiąca">
+              <TabsTrigger value="mine">Mój miesiąc</TabsTrigger>
+              <TabsTrigger value="team">Zespół</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : (
+          <div />
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<ChevronLeft aria-hidden />}
+            onClick={() => navForCurrentMonth && selectMonth(navForCurrentMonth.previousMonth)}
+            disabled={!navForCurrentMonth}
+          >
+            Poprzedni
+          </Button>
+          <span className="min-w-36 text-center text-sm font-medium text-text-primary tabular-nums" aria-live="polite">
+            {formatMonthHeading(selectedMonth)}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navForCurrentMonth?.nextMonth && selectMonth(navForCurrentMonth.nextMonth)}
+            disabled={!navForCurrentMonth || navForCurrentMonth.nextMonth === null}
+          >
+            Następny
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      {route.kind === "person" ? (
+        <PersonMonth
+          client={client}
+          month={selectedMonth}
+          employeeId={route.employeeId}
+          isDefaultMonth={usingDefaultMonth && !fallbackTried}
+          refreshSignal={combinedRefreshSignal}
+          onPeriodLoaded={handlePeriodLoaded}
+          onFallbackPreviousMonth={handleFallbackPreviousMonth}
+          onUnauthorized={onUnauthorized}
+        />
+      ) : route.kind === "team" ? (
+        <TeamMonth
+          client={client}
+          month={selectedMonth}
+          isDefaultMonth={usingDefaultMonth && !fallbackTried}
+          canExport={canExport}
+          refreshSignal={combinedRefreshSignal}
+          onPeriodLoaded={handlePeriodLoaded}
+          onFallbackPreviousMonth={handleFallbackPreviousMonth}
+          onUnauthorized={onUnauthorized}
+        />
+      ) : (
+        <MyMonth
+          client={client}
+          month={selectedMonth}
+          isDefaultMonth={usingDefaultMonth && !fallbackTried}
+          refreshSignal={combinedRefreshSignal}
+          onPeriodLoaded={handlePeriodLoaded}
+          onFallbackPreviousMonth={handleFallbackPreviousMonth}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+    </div>
+  );
+}
