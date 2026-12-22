@@ -5,7 +5,9 @@ import {
   buildSwitchAccountHref,
   formatStartToastTitle,
   formatStopToastTitle,
+  getVisibleSettingsSections,
   parseReminderDeepLink,
+  parseSettingsSectionFromHash,
   parseViewFromHash,
 } from "@/app/app/app-views";
 import { formatTime } from "@/lib/time-format";
@@ -23,9 +25,39 @@ describe("rozpoznawanie widoku z fragmentu adresu (hash)", () => {
     expect(parseViewFromHash("#zespol", { canViewTeam: false })).toBe("my-time");
   });
 
-  it("otwiera widok Wygląd niezależnie od uprawnienia zespołu", () => {
-    expect(parseViewFromHash("#wyglad", { canViewTeam: false })).toBe("appearance");
-    expect(parseViewFromHash("#wyglad", { canViewTeam: true })).toBe("appearance");
+  it("otwiera widok Ustawienia dla nowych adresów i starego #wyglad niezależnie od uprawnień", () => {
+    expect(parseViewFromHash("#ustawienia", { canViewTeam: false })).toBe("settings");
+    expect(parseViewFromHash("#ustawienia/wyglad", { canViewTeam: false })).toBe("settings");
+    expect(parseViewFromHash("#ustawienia/e-mail-z-raportem", { canViewTeam: false, canViewReports: false })).toBe(
+      "settings",
+    );
+    expect(parseViewFromHash("#ustawienia/nieznana", { canViewTeam: true })).toBe("settings");
+    expect(parseViewFromHash("#wyglad", { canViewTeam: false })).toBe("settings");
+    expect(parseViewFromHash("#WYGLAD", { canViewTeam: true })).toBe("settings");
+    expect(parseViewFromHash("#ustawienia-inne", { canViewTeam: true })).toBe("my-time");
+  });
+
+  it("rozpoznaje sekcję Ustawień i wraca do Wyglądu przy braku uprawnienia lub nieznanym adresie", () => {
+    expect(parseSettingsSectionFromHash("#ustawienia", { canViewReports: true })).toBe("appearance");
+    expect(parseSettingsSectionFromHash("#ustawienia/wyglad", { canViewReports: true })).toBe("appearance");
+    expect(parseSettingsSectionFromHash("#wyglad", { canViewReports: true })).toBe("appearance");
+    expect(parseSettingsSectionFromHash("#ustawienia/e-mail-z-raportem", { canViewReports: true })).toBe(
+      "report-email",
+    );
+    expect(parseSettingsSectionFromHash("#USTAWIENIA/E-MAIL-Z-RAPORTEM", { canViewReports: true })).toBe(
+      "report-email",
+    );
+    expect(parseSettingsSectionFromHash("#ustawienia/e-mail-z-raportem", { canViewReports: false })).toBe("appearance");
+    expect(parseSettingsSectionFromHash("#ustawienia/e-mail-z-raportem", {})).toBe("appearance");
+    expect(parseSettingsSectionFromHash("#ustawienia/nieznana", { canViewReports: true })).toBe("appearance");
+  });
+
+  it("zwraca tylko widoczne sekcje Ustawień w ustalonej kolejności", () => {
+    expect(getVisibleSettingsSections({ canViewReports: false }).map((section) => section.id)).toEqual(["appearance"]);
+    expect(getVisibleSettingsSections({ canViewReports: true }).map((section) => [section.id, section.href])).toEqual([
+      ["appearance", "#ustawienia/wyglad"],
+      ["report-email", "#ustawienia/e-mail-z-raportem"],
+    ]);
   });
 
   it("dla osoby z samym dostępem do zespołu domyślnie otwiera Zespół", () => {
