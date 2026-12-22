@@ -7,18 +7,27 @@
  */
 import {
   API_PREFIX,
+  ApproveTimesheetsInput,
+  ApproveTimesheetsResult,
+  CORRECTION_LOOKBACK_MONTHS,
+  CreateTimeCorrectionInput,
+  DecideTimeCorrectionInput,
   Health,
   MAX_ENTRIES_RANGE_DAYS,
   Me,
   ReconciliationReport,
+  ReopenTimesheetInput,
   ReportEmailSettings,
   StartTimeEntryInput,
   StopTimeEntryInput,
   TaskTimeList,
   TeamCurrentList,
   TeamTimeEntriesList,
+  TeamTimesheetList,
+  TimeCorrection,
   TimeEntriesList,
   TimeEntry,
+  Timesheet,
   UpdateReportEmailInput,
   type ErrorCode,
 } from "@timotime/contracts";
@@ -26,7 +35,7 @@ import { z } from "zod";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-export type RouteTag = "System" | "Session" | "Time" | "Team" | "Reports";
+export type RouteTag = "System" | "Session" | "Time" | "Team" | "Timesheets" | "Reports";
 
 /**
  * Wymagane uwierzytelnienie trasy:
@@ -46,6 +55,11 @@ export const TAGS: readonly TagDefinition[] = [
   { name: "Session", description: "Dane zalogowanej osoby, firmy i możliwości widoczne w przeglądarce (BFF)." },
   { name: "Time", description: "Rejestracja i odczyt własnych wpisów czasu pracy." },
   { name: "Team", description: "Widok kierownika: bieżący status i wpisy zespołu w zakresie uprawnień." },
+  {
+    name: "Timesheets",
+    description:
+      "Miesiąc czasu pracy (K-11, ADR-0122): podsumowanie dzień po dniu, poprawki wpisów, zatwierdzanie i ponowne otwarcie.",
+  },
   {
     name: "Reports",
     description:
@@ -160,6 +174,40 @@ const RECONCILIATION_DESCRIPTION =
   "w strefie firmy), dzienne sumy czasu na zadaniach z KivoTasks i różnica, a w rozbiciu na dni oznaczenia: praca bez " +
   "czasu na zadaniach, czas na zadaniach ponad czas pracy i nieobecność z HiraHR (bez rodzaju). Osoby bez danych " +
   "w okresie nie pojawiają się w raporcie.";
+
+const MONTH_PARAMETER: ParameterDefinition = {
+  name: "month",
+  in: "path",
+  required: true,
+  description: "Miesiąc kalendarzowy w strefie czasowej firmy (np. `2026-11`); przyszły daje `422`.",
+  schema: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+};
+const EMPLOYEE_ID_PARAMETER: ParameterDefinition = {
+  name: "employeeId",
+  in: "path",
+  required: true,
+  description: "Pracownik z zakresu uprawnienia; osoba spoza zakresu daje `404`.",
+  schema: z.uuid(),
+};
+const CORRECTION_ID_PARAMETER: ParameterDefinition = {
+  name: "correctionId",
+  in: "path",
+  required: true,
+  description: "Identyfikator poprawki.",
+  schema: z.uuid(),
+};
+
+const USER_ERRORS = {
+  401: ["UNAUTHENTICATED"],
+  403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+  422: ["VALIDATION_FAILED"],
+  500: ["INTERNAL_ERROR"],
+  503: ["INTERNAL_ERROR"],
+} as const satisfies RouteErrors;
+
+const APPROVE_SCOPE_DESCRIPTION =
+  "Wymaga `timotime.entries.approve`, w zakresie całej firmy albo poddrzewa jednostek. Własny miesiąc i własne " +
+  "poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecide`).";
 
 export const ROUTES = {
   getHealth: {
@@ -393,6 +441,204 @@ export const ROUTES = {
       500: ["INTERNAL_ERROR"],
       503: ["INTERNAL_ERROR"],
     },
+  },
+  getMyTimesheet: {
+    method: "GET",
+    path: `${API_PREFIX}/time/months/{month}`,
+    operationId: "getMyTimesheet",
+    tag: "Timesheets",
+    summary: "Własny miesiąc czasu pracy",
+    description:
+      "Dni miesiąca w strefie firmy z czasem pracy bez przerw, normą z wymiaru pracy i kalendarza firmy, nadgodzinami, " +
+      "godzinami nocnymi (21:00 do 7:00), dniami wolnymi i nieobecnościami z HiraHR (bez rodzaju), a do tego wpisy " +
+      "i poprawki. Zatwierdzony miesiąc pochodzi z zapisanego zatwierdzenia. Wymaga `timotime.entries.read_own`.",
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [MONTH_PARAMETER],
+    dataSchemaName: "Timesheet",
+    dataSchema: Timesheet,
+    responseSchemaName: "TimesheetResponse",
+    responseDescription: "Miesiąc zalogowanej osoby.",
+    errors: { ...USER_ERRORS, 404: ["NOT_FOUND"] },
+  },
+  createTimeCorrection: {
+    method: "POST",
+    path: `${API_PREFIX}/time/corrections`,
+    operationId: "createTimeCorrection",
+    tag: "Timesheets",
+    summary: "Zgłoszenie poprawki własnego wpisu",
+    description:
+      "Dodanie (`ADD`), zmiana (`CHANGE`) albo usunięcie (`REMOVE`) zakończonego wpisu, z powodem. Wpis zmienia się " +
+      `dopiero po przyjęciu. Poprawka sięga najwyżej ${CORRECTION_LOOKBACK_MONTHS} miesięcy wstecz. Zatwierdzony ` +
+      "miesiąc, nakładanie się wpisów, trwający wpis i druga poprawka tego samego wpisu dają `409`. Wymaga " +
+      "`timotime.entries.write_own`.",
+    auth: "user",
+    successStatus: 201,
+    envelope: true,
+    requestBodySchemaName: "CreateTimeCorrectionInput",
+    requestBodySchema: CreateTimeCorrectionInput,
+    requestBodyRequired: true,
+    requestBodyDescription: "Poprawka i jej powód.",
+    dataSchemaName: "TimeCorrection",
+    dataSchema: TimeCorrection,
+    responseSchemaName: "TimeCorrectionResponse",
+    responseDescription: "Zgłoszona poprawka.",
+    errors: { ...USER_ERRORS, 404: ["NOT_FOUND"], 409: ["CONFLICT"] },
+  },
+  withdrawTimeCorrection: {
+    method: "POST",
+    path: `${API_PREFIX}/time/corrections/{correctionId}/withdraw`,
+    operationId: "withdrawTimeCorrection",
+    tag: "Timesheets",
+    summary: "Wycofanie własnej poprawki",
+    description: "Tylko poprawka, która czeka na decyzję; inna daje `409`. Wymaga `timotime.entries.write_own`.",
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [CORRECTION_ID_PARAMETER],
+    dataSchemaName: "TimeCorrection",
+    dataSchema: TimeCorrection,
+    responseSchemaName: "TimeCorrectionResponse",
+    responseDescription: "Wycofana poprawka.",
+    errors: { ...USER_ERRORS, 404: ["NOT_FOUND"], 409: ["CONFLICT"] },
+  },
+  listTeamTimesheets: {
+    method: "GET",
+    path: `${API_PREFIX}/team/months/{month}`,
+    operationId: "listTeamTimesheets",
+    tag: "Timesheets",
+    summary: "Miesiąc zespołu",
+    description:
+      "Stan miesiąca, sumy, liczba czekających poprawek i przeszkody w zatwierdzeniu (`blockers`) osób z zakresu: " +
+      "pracujących z kontem Monorise oraz byłych, które mają dane w tym miesiącu. " +
+      APPROVE_SCOPE_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [MONTH_PARAMETER],
+    dataSchemaName: "TeamTimesheetList",
+    dataSchema: TeamTimesheetList,
+    responseSchemaName: "TeamTimesheetListResponse",
+    responseDescription: "Osoby z zakresu według nazwiska.",
+    errors: USER_ERRORS,
+  },
+  exportTeamTimesheets: {
+    method: "GET",
+    path: `${API_PREFIX}/team/months/{month}/csv`,
+    operationId: "exportTeamTimesheets",
+    tag: "Timesheets",
+    summary: "Plik CSV z miesiącem zespołu",
+    description:
+      "Plik dla polskiego Excela (UTF-8 z BOM, średnik, minuty) ze stanem miesiąca każdej osoby. Wymaga też " +
+      "`timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` bez danych z pliku. " +
+      APPROVE_SCOPE_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: false,
+    parameters: [
+      MONTH_PARAMETER,
+      {
+        name: "rows",
+        in: "query",
+        required: false,
+        description: "Jeden wiersz na osobę (`SUMMARY`, domyślnie) albo na osobę i dzień (`DAYS`).",
+        schema: z.enum(["SUMMARY", "DAYS"]),
+      },
+    ],
+    binaryResponse: { contentTypes: ["text/csv"] },
+    responseDescription: "Plik CSV do pobrania (`Content-Disposition: attachment`).",
+    errors: USER_ERRORS,
+  },
+  approveTimesheets: {
+    method: "POST",
+    path: `${API_PREFIX}/team/months/{month}/approve`,
+    operationId: "approveTimesheets",
+    tag: "Timesheets",
+    summary: "Zatwierdzenie miesiąca jednej osoby albo wielu naraz",
+    description:
+      "Każda osoba ma osobny wynik (`outcome`), więc przeszkoda u jednej nie zatrzymuje pozostałych. Zatwierdzić można " +
+      "zakończony miesiąc osoby z wymiarem pracy, bez trwającego wpisu i bez czekających poprawek. Zatwierdzenie zamyka " +
+      "wpisy miesiąca i wysyła zdarzenie `timotime.timesheet.approved`. " +
+      APPROVE_SCOPE_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [MONTH_PARAMETER],
+    requestBodySchemaName: "ApproveTimesheetsInput",
+    requestBodySchema: ApproveTimesheetsInput,
+    requestBodyRequired: true,
+    requestBodyDescription: "Osoby do zatwierdzenia.",
+    dataSchemaName: "ApproveTimesheetsResult",
+    dataSchema: ApproveTimesheetsResult,
+    responseSchemaName: "ApproveTimesheetsResultResponse",
+    responseDescription: "Wynik każdej osoby.",
+    errors: USER_ERRORS,
+  },
+  getTeamTimesheet: {
+    method: "GET",
+    path: `${API_PREFIX}/team/months/{month}/employees/{employeeId}`,
+    operationId: "getTeamTimesheet",
+    tag: "Timesheets",
+    summary: "Miesiąc jednej osoby z zespołu",
+    description: "Dni, wpisy i poprawki, w tym samym kształcie co własny miesiąc. " + APPROVE_SCOPE_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [MONTH_PARAMETER, EMPLOYEE_ID_PARAMETER],
+    dataSchemaName: "Timesheet",
+    dataSchema: Timesheet,
+    responseSchemaName: "TimesheetResponse",
+    responseDescription: "Miesiąc wskazanej osoby.",
+    errors: { ...USER_ERRORS, 404: ["NOT_FOUND"] },
+  },
+  reopenTimesheet: {
+    method: "POST",
+    path: `${API_PREFIX}/team/months/{month}/employees/{employeeId}/reopen`,
+    operationId: "reopenTimesheet",
+    tag: "Timesheets",
+    summary: "Ponowne otwarcie zatwierdzonego miesiąca",
+    description:
+      "Odblokowuje wpisy miesiąca. Powód trafia do dziennika firmy w Core (`timotime.timesheet.reopened`), a zdarzenie " +
+      "o tej samej nazwie go nie zawiera. Miesiąc, który nie jest zatwierdzony, daje `409`. " +
+      APPROVE_SCOPE_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [MONTH_PARAMETER, EMPLOYEE_ID_PARAMETER],
+    requestBodySchemaName: "ReopenTimesheetInput",
+    requestBodySchema: ReopenTimesheetInput,
+    requestBodyRequired: true,
+    requestBodyDescription: "Powód ponownego otwarcia.",
+    dataSchemaName: "Timesheet",
+    dataSchema: Timesheet,
+    responseSchemaName: "TimesheetResponse",
+    responseDescription: "Otwarty miesiąc.",
+    errors: { ...USER_ERRORS, 404: ["NOT_FOUND"], 409: ["CONFLICT"] },
+  },
+  decideTimeCorrection: {
+    method: "POST",
+    path: `${API_PREFIX}/team/corrections/{correctionId}/decision`,
+    operationId: "decideTimeCorrection",
+    tag: "Timesheets",
+    summary: "Przyjęcie albo odrzucenie poprawki",
+    description:
+      "Przyjęcie (`ACCEPT`) zapisuje wpis dokładnie na wartości z poprawki; odrzucenie (`REJECT`) wymaga powodu. " +
+      "Rozpatrzona poprawka, zatwierdzony miesiąc i nakładanie się wpisów dają `409`. " +
+      APPROVE_SCOPE_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: true,
+    parameters: [CORRECTION_ID_PARAMETER],
+    requestBodySchemaName: "DecideTimeCorrectionInput",
+    requestBodySchema: DecideTimeCorrectionInput,
+    requestBodyRequired: true,
+    requestBodyDescription: "Decyzja i powód odrzucenia.",
+    dataSchemaName: "TimeCorrection",
+    dataSchema: TimeCorrection,
+    responseSchemaName: "TimeCorrectionResponse",
+    responseDescription: "Rozpatrzona poprawka.",
+    errors: { ...USER_ERRORS, 404: ["NOT_FOUND"], 409: ["CONFLICT"] },
   },
   getReconciliationReport: {
     method: "GET",

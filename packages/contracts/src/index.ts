@@ -83,6 +83,10 @@ export const Capabilities = z.object({
   viewReconciliation: z.boolean(),
   /** Osoba ma też `timotime.reports.export` (plik CSV raportu). */
   exportReconciliation: z.boolean(),
+  /** Osoba ma `timotime.entries.approve`: rozpatruje poprawki i zatwierdza miesiące (K-11, ADR-0122). */
+  approveTime: z.boolean(),
+  /** Osoba ma też `timotime.reports.export` (plik CSV z miesiącem zespołu). */
+  exportTimesheets: z.boolean(),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
 
@@ -394,5 +398,235 @@ export const UpdateReportEmailInput = z.discriminatedUnion("frequency", [
   }),
 ]);
 export type UpdateReportEmailInput = z.infer<typeof UpdateReportEmailInput>;
+
+// ── Miesiąc czasu pracy: podsumowanie, poprawki i zatwierdzanie (K-11, ADR-0122) ─────────
+
+export const TimesheetMonthKey = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Podaj miesiąc (np. 2026-11)");
+export type TimesheetMonthKey = z.infer<typeof TimesheetMonthKey>;
+
+/** Identyfikator osoby albo poprawki w ścieżce. */
+export const TimesheetPathId = z.uuid("Niepoprawny identyfikator");
+
+/** Dzień miesiąca w strefie firmy, w tym samym kształcie co w zdarzeniu `timotime.timesheet.approved`. */
+export const TimesheetDay = z.object({
+  date: DateOnly,
+  /** Czas pracy (`WORK`, `REMOTE`, `BUSINESS_TRIP`) bez przerw. */
+  workMinutes: Minutes,
+  /** Norma dnia z wymiaru pracy i kalendarza firmy; 0 w dzień wolny. */
+  normMinutes: Minutes,
+  /** Praca ponad normę w dniu roboczym. */
+  overtimeMinutes: Minutes,
+  /** Praca od 21:00 do 7:00 w strefie firmy. */
+  nightMinutes: Minutes,
+  /** Dzień bez pracy w wymiarze osoby albo dzień wolny z kalendarza firmy. */
+  dayOff: z.boolean(),
+  /** Zatwierdzona nieobecność z HiraHR (bez rodzaju). */
+  absent: z.boolean(),
+});
+export type TimesheetDay = z.infer<typeof TimesheetDay>;
+
+export const TimesheetTotals = z.object({
+  workMinutes: Minutes,
+  normMinutes: Minutes,
+  overtimeMinutes: Minutes,
+  nightMinutes: Minutes,
+  /** Praca w dni wolne (niedziela, święto, wolna sobota). */
+  dayOffWorkMinutes: Minutes,
+  /** Dni nieobecności, które byłyby dniami pracy. */
+  absentDays: z.number().int().min(0).max(31),
+});
+export type TimesheetTotals = z.infer<typeof TimesheetTotals>;
+
+/** Stan miesiąca: trwa, czeka na zatwierdzenie, zatwierdzony albo ponownie otwarty. */
+export const TIMESHEET_STATES = ["IN_PROGRESS", "OPEN", "APPROVED", "REOPENED"] as const;
+export const TimesheetState = z.enum(TIMESHEET_STATES);
+export type TimesheetState = z.infer<typeof TimesheetState>;
+
+/** Co blokuje zatwierdzenie miesiąca. */
+export const TIMESHEET_BLOCKERS = ["MONTH_NOT_ENDED", "NO_WORK_SCHEDULE", "OPEN_ENTRY", "PENDING_CORRECTIONS"] as const;
+export const TimesheetBlocker = z.enum(TIMESHEET_BLOCKERS);
+export type TimesheetBlocker = z.infer<typeof TimesheetBlocker>;
+
+export const TIME_CORRECTION_ACTIONS = ["ADD", "CHANGE", "REMOVE"] as const;
+export const TimeCorrectionAction = z.enum(TIME_CORRECTION_ACTIONS);
+export type TimeCorrectionAction = z.infer<typeof TimeCorrectionAction>;
+
+export const TIME_CORRECTION_STATUSES = ["PENDING", "ACCEPTED", "REJECTED", "WITHDRAWN"] as const;
+export const TimeCorrectionStatus = z.enum(TIME_CORRECTION_STATUSES);
+export type TimeCorrectionStatus = z.infer<typeof TimeCorrectionStatus>;
+
+/** Poprawka wpisu: dodanie, zmiana albo usunięcie, z powodem. */
+export const TimeCorrection = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  action: TimeCorrectionAction,
+  /** Poprawiany wpis; przy `ADD` identyfikator, który wpis dostanie po przyjęciu. */
+  entryId: z.string(),
+  /** Wpis z chwili zgłoszenia (`CHANGE` i `REMOVE`). */
+  original: z.object({ kind: TimeEntryKind, startedAt: z.string(), endedAt: z.string() }).nullable(),
+  /** Proponowany wpis (`ADD` i `CHANGE`). */
+  proposed: z
+    .object({ kind: TimeEntryKind, startedAt: z.string(), endedAt: z.string(), note: z.string().nullable() })
+    .nullable(),
+  reason: z.string(),
+  status: TimeCorrectionStatus,
+  decidedAt: z.string().nullable(),
+  decisionNote: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type TimeCorrection = z.infer<typeof TimeCorrection>;
+
+const TimesheetPeriod = z.object({
+  month: z.string(),
+  from: DateOnly,
+  to: DateOnly,
+  previousMonth: z.string(),
+  /** `null`, gdy następny miesiąc jeszcze się nie zaczął. */
+  nextMonth: z.string().nullable(),
+  timeZone: z.string(),
+});
+
+const TimesheetSummary = z.object({
+  state: TimesheetState,
+  /** Numer ostatniego zatwierdzenia albo `null`, gdy miesiąca nikt jeszcze nie zatwierdził. */
+  revision: z.number().int().min(1).nullable(),
+  approvedAt: z.string().nullable(),
+  reopenedAt: z.string().nullable(),
+  reopenReason: z.string().nullable(),
+  /** Bez wymiaru pracy nie da się policzyć normy ani nadgodzin. */
+  hasWorkSchedule: z.boolean(),
+  totals: TimesheetTotals,
+  blockers: z.array(TimesheetBlocker),
+});
+
+/** Miesiąc jednej osoby: dni, wpisy i poprawki. */
+export const Timesheet = TimesheetPeriod.extend(TimesheetSummary.shape).extend({
+  employee: TeamEmployee,
+  days: z.array(TimesheetDay),
+  /** Wpisy nakładające się na miesiąc, rosnąco. */
+  entries: z.array(TimeEntry),
+  /** Poprawki dotyczące tego miesiąca, od najnowszej. */
+  corrections: z.array(TimeCorrection),
+  /** Czy oglądająca osoba może rozpatrzyć poprawki i zatwierdzić ten miesiąc. */
+  canDecide: z.boolean(),
+});
+export type Timesheet = z.infer<typeof Timesheet>;
+
+export const TeamTimesheet = TimesheetSummary.extend({
+  employee: TeamEmployee,
+  pendingCorrections: z.number().int().min(0),
+  canDecide: z.boolean(),
+});
+export type TeamTimesheet = z.infer<typeof TeamTimesheet>;
+
+/** Miesiąc osób w zakresie `timotime.entries.approve`. */
+export const TeamTimesheetList = TimesheetPeriod.extend({
+  ended: z.boolean(),
+  persons: z.array(TeamTimesheet),
+});
+export type TeamTimesheetList = z.infer<typeof TeamTimesheetList>;
+
+/** Plik CSV miesiąca: jeden wiersz na osobę (`SUMMARY`) albo na osobę i dzień (`DAYS`). */
+export const TimesheetExportQuery = z.object({ rows: z.enum(["SUMMARY", "DAYS"]).default("SUMMARY") });
+export type TimesheetExportQuery = z.infer<typeof TimesheetExportQuery>;
+
+export const MAX_CORRECTION_HOURS = 24;
+/** Tyle pełnych miesięcy wstecz można zgłosić poprawkę. */
+export const CORRECTION_LOOKBACK_MONTHS = 12;
+
+const CorrectionReason = z
+  .string()
+  .trim()
+  .min(1, "Napisz, dlaczego zgłaszasz poprawkę")
+  .max(500, "Powód może mieć co najwyżej 500 znaków");
+const CorrectionInstant = z.iso.datetime({ offset: true, error: "Podaj poprawną datę i godzinę (ISO 8601)" });
+const CorrectionNote = z.string().trim().max(500, "Notatka może mieć co najwyżej 500 znaków").nullable();
+
+function checkCorrectionTimes(value: { startedAt: string; endedAt: string }, ctx: z.RefinementCtx) {
+  const minutes = (Date.parse(value.endedAt) - Date.parse(value.startedAt)) / 60_000;
+  if (minutes <= 0) {
+    ctx.addIssue({ code: "custom", path: ["endedAt"], message: "Koniec musi być po początku" });
+  } else if (minutes > MAX_CORRECTION_HOURS * 60) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["endedAt"],
+      message: `Wpis może trwać co najwyżej ${MAX_CORRECTION_HOURS} godziny`,
+    });
+  }
+}
+
+export const CreateTimeCorrectionInput = z.discriminatedUnion("action", [
+  z
+    .strictObject({
+      action: z.literal("ADD"),
+      kind: TimeEntryKind,
+      startedAt: CorrectionInstant,
+      endedAt: CorrectionInstant,
+      note: CorrectionNote.optional(),
+      reason: CorrectionReason,
+    })
+    .superRefine(checkCorrectionTimes),
+  z
+    .strictObject({
+      action: z.literal("CHANGE"),
+      entryId: z.uuid(),
+      kind: TimeEntryKind,
+      startedAt: CorrectionInstant,
+      endedAt: CorrectionInstant,
+      /** Bez pola notatka zostaje, `null` ją usuwa. */
+      note: CorrectionNote.optional(),
+      reason: CorrectionReason,
+    })
+    .superRefine(checkCorrectionTimes),
+  z.strictObject({ action: z.literal("REMOVE"), entryId: z.uuid(), reason: CorrectionReason }),
+]);
+export type CreateTimeCorrectionInput = z.infer<typeof CreateTimeCorrectionInput>;
+
+export const DecideTimeCorrectionInput = z.discriminatedUnion("decision", [
+  z.strictObject({ decision: z.literal("ACCEPT") }),
+  z.strictObject({
+    decision: z.literal("REJECT"),
+    note: z
+      .string()
+      .trim()
+      .min(1, "Napisz, dlaczego odrzucasz poprawkę")
+      .max(500, "Powód może mieć co najwyżej 500 znaków"),
+  }),
+]);
+export type DecideTimeCorrectionInput = z.infer<typeof DecideTimeCorrectionInput>;
+
+export const MAX_APPROVED_TIMESHEETS = 100;
+export const ApproveTimesheetsInput = z.strictObject({
+  employeeIds: z
+    .array(z.uuid())
+    .min(1, "Wybierz co najmniej jedną osobę")
+    .max(MAX_APPROVED_TIMESHEETS, `Naraz można zatwierdzić co najwyżej ${MAX_APPROVED_TIMESHEETS} osób`),
+});
+export type ApproveTimesheetsInput = z.infer<typeof ApproveTimesheetsInput>;
+
+/** `NOT_ALLOWED`: osoba spoza zakresu albo własny miesiąc bez zakresu całej firmy. */
+export const TIMESHEET_APPROVAL_OUTCOMES = ["APPROVED", "ALREADY_APPROVED", "BLOCKED", "NOT_ALLOWED"] as const;
+export const ApproveTimesheetsResult = z.object({
+  results: z.array(
+    z.object({
+      employeeId: z.string(),
+      outcome: z.enum(TIMESHEET_APPROVAL_OUTCOMES),
+      blockers: z.array(TimesheetBlocker),
+    }),
+  ),
+});
+export type ApproveTimesheetsResult = z.infer<typeof ApproveTimesheetsResult>;
+
+export const ReopenTimesheetInput = z.strictObject({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Napisz, dlaczego otwierasz miesiąc ponownie")
+    .max(500, "Powód może mieć co najwyżej 500 znaków"),
+});
+export type ReopenTimesheetInput = z.infer<typeof ReopenTimesheetInput>;
 
 export * from "./permissions.js";

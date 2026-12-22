@@ -6,7 +6,7 @@ Serwer TimoTime wysyła przypomnienia e-mail o czasie pracy przez moduł powiado
 
 - **Start:** `apps/web/src/instrumentation.ts` w środowisku `NEXT_RUNTIME === "nodejs"` wywołuje `startRemindersPolling()` z `apps/web/src/server/reminders.ts` (z zabezpieczeniem jednego cyklu na proces w `globalThis.__timotimeStopRemindersPolling` oraz pojedynczym wykonaniem w locie `single-flight`).
 - **Interwał:** zmienna `TIMOTIME_REMINDERS_INTERVAL_MS` (w milisekundach, domyślnie `300000`, czyli co 5 minut; `0` albo niepoprawna wartość wyłącza zadanie).
-- **Token maszynowy:** `timotime-web` (`apps/web/src/server/core-machine.ts`) prosi o zakresy `core:permissions.read core:directory.read core:events.read core:notifications.send`.
+- **Token maszynowy:** `timotime-web` (`apps/web/src/server/core-machine.ts`) prosi o zakresy `core:permissions.read core:directory.read core:events.read core:events.publish core:notifications.send core:audit.write`.
 - **Wysyłka best-effort (`apps/web/src/server/notifications.ts`):** krótki limit czasu (`DEFAULT_NOTIFICATION_TIMEOUT_MS = 3000` ms), polityka ponawiania `@monorise-team/sdk` (dla `POST` z `Idempotency-Key`), ostrzeżenia w logach bez danych osobowych ani sekretów. MonoriseCore samo sprawdza aktywny dostęp odbiorcy oraz jego ustawienia powiadomień (`202 QUEUED` albo `202 SKIPPED`).
 
 ## Reguły przypomnień (`apps/web/src/server/reminders-rules.ts`)

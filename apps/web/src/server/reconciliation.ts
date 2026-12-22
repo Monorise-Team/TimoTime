@@ -23,7 +23,13 @@ import {
   totalsOf,
 } from "./reconciliation-rules";
 import { addDaysToLocalDate, getZonedDateTimeParts, localStartOfDayUtc } from "./reminders-rules";
-import { loadTeamEmployees, resolveTeamDbScope, resolveTeamTimeZone, UNKNOWN_EMPLOYEE } from "./team-entries";
+import {
+  compareTeamEmployees,
+  loadTeamEmployees,
+  resolveTeamDbScope,
+  resolveTeamTimeZone,
+  UNKNOWN_EMPLOYEE,
+} from "./team-entries";
 
 export const RECONCILIATION_EXPORTED_ACTION = "timotime.report.reconciliation_exported" as const;
 
@@ -128,12 +134,7 @@ async function buildReport(
     ...totalsOf(days),
     days,
   }));
-  persons.sort(
-    (a, b) =>
-      a.employee.lastName.localeCompare(b.employee.lastName, "pl") ||
-      a.employee.firstName.localeCompare(b.employee.firstName, "pl") ||
-      a.employee.id.localeCompare(b.employee.id),
-  );
+  persons.sort((a, b) => compareTeamEmployees(a.employee, b.employee));
 
   return { period: reportPeriod, timeZone, persons, totals: totalsOf(persons) };
 }

@@ -6,10 +6,15 @@ import {
   API_PREFIX,
   type ApiErrorBody,
   type ApiResponse,
+  type ApproveTimesheetsInput,
+  type ApproveTimesheetsResult,
+  type CreateTimeCorrectionInput,
+  type DecideTimeCorrectionInput,
   type ErrorCode,
   type Me,
   type ReconciliationQuery,
   type ReconciliationReport,
+  type ReopenTimesheetInput,
   type ReportEmailSettings,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
@@ -17,9 +22,13 @@ import {
   type TaskTimeQuery,
   type TeamCurrentList,
   type TeamTimeEntriesList,
+  type TeamTimesheetList,
+  type TimeCorrection,
   type TimeEntriesList,
   type TimeEntriesQuery,
   type TimeEntry,
+  type Timesheet,
+  type TimesheetExportQuery,
   type UpdateReportEmailInput,
 } from "@timotime/contracts";
 
@@ -107,6 +116,12 @@ export function createClient({ baseUrl = "", getToken, fetch: fetchImpl = fetch 
           "GET",
           `/time/task-time?${new URLSearchParams({ from: range.from, to: range.to }).toString()}`,
         ),
+      /** Własny miesiąc (`2026-11`) z dniami, wpisami i poprawkami (K-11, ADR-0122). */
+      month: (month: string) => request<Timesheet>("GET", `/time/months/${month}`),
+      createCorrection: (input: CreateTimeCorrectionInput) =>
+        request<TimeCorrection>("POST", "/time/corrections", input),
+      withdrawCorrection: (correctionId: string) =>
+        request<TimeCorrection>("POST", `/time/corrections/${correctionId}/withdraw`),
     },
     reports: {
       /** Raport „Obecność a czas na zadaniach” za tydzień (`2026-W51`) albo miesiąc (`2026-12`). */
@@ -132,6 +147,19 @@ export function createClient({ baseUrl = "", getToken, fetch: fetchImpl = fetch 
         const query = params.toString();
         return request<TeamTimeEntriesList>("GET", `/team/entries${query ? `?${query}` : ""}`);
       },
+      /** Miesiąc osób w zakresie `timotime.entries.approve` (K-11, ADR-0122). */
+      months: (month: string) => request<TeamTimesheetList>("GET", `/team/months/${month}`),
+      month: (month: string, employeeId: string) =>
+        request<Timesheet>("GET", `/team/months/${month}/employees/${employeeId}`),
+      approve: (month: string, input: ApproveTimesheetsInput) =>
+        request<ApproveTimesheetsResult>("POST", `/team/months/${month}/approve`, input),
+      reopen: (month: string, employeeId: string, input: ReopenTimesheetInput) =>
+        request<Timesheet>("POST", `/team/months/${month}/employees/${employeeId}/reopen`, input),
+      decideCorrection: (correctionId: string, input: DecideTimeCorrectionInput) =>
+        request<TimeCorrection>("POST", `/team/corrections/${correctionId}/decision`, input),
+      /** Adres pliku CSV z miesiącem zespołu do pobrania w przeglądarce (ciasteczko sesji). */
+      monthCsvUrl: (month: string, rows: TimesheetExportQuery["rows"] = "SUMMARY") =>
+        `${baseUrl}${API_PREFIX}/team/months/${month}/csv?rows=${rows}`,
     },
   };
 }
@@ -151,6 +179,9 @@ export {
   type ReportEmailSettings,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
+  type ApproveTimesheetsResult,
+  type CreateTimeCorrectionInput,
+  type DecideTimeCorrectionInput,
   type TaskTimeDay,
   type TaskTimeList,
   type TaskTimeQuery,
@@ -159,10 +190,18 @@ export {
   type TeamEmployee,
   type TeamTimeEntriesList,
   type TeamTimeEntry,
+  type TeamTimesheet,
+  type TeamTimesheetList,
+  type TimeCorrection,
   type TimeEntriesList,
   type TimeEntriesQuery,
   type TimeEntry,
   type TimeEntryKind,
+  type Timesheet,
+  type TimesheetBlocker,
+  type TimesheetDay,
+  type TimesheetState,
+  type TimesheetTotals,
   type UpdateReportEmailInput,
 } from "@timotime/contracts";
 

@@ -1,6 +1,6 @@
 import "server-only";
 import type { AccessScope } from "@monorise-team/permissions";
-import { paginate } from "@monorise-team/sdk";
+import { paginate, type DirectoryEmployee } from "@monorise-team/sdk";
 import {
   resolveEntriesRange,
   TIMOTIME_PERMISSIONS,
@@ -110,34 +110,47 @@ export async function resolveTeamDbScope(
 }
 
 /**
- * Pobiera imiona i nazwiska wyłącznie potrzebnych pracowników z Core Directory (`core:directory.read`),
- * dzieląc zapytania po 100 identyfikatorów i podążając za stronicowaniem kursorowym.
+ * Pracownicy firmy z Core Directory (`core:directory.read`): wskazani (zapytania po 100 identyfikatorów)
+ * albo wszyscy (`null`), z kursorem przez wszystkie strony.
  */
+export async function loadDirectoryEmployees(
+  organizationId: string,
+  employeeIds: readonly string[] | null,
+): Promise<Map<string, DirectoryEmployee>> {
+  const core = getMachineCoreClient();
+  const batches = employeeIds === null ? [undefined] : chunk([...new Set(employeeIds)], CORE_DIRECTORY_BATCH_SIZE);
+  const map = new Map<string, DirectoryEmployee>();
+  for (const batch of batches) {
+    for await (const employee of paginate(core.listProductDirectoryEmployees, {
+      path: { productKey: TIMOTIME_PERMISSIONS.product },
+      query: { organizationId, limit: CORE_DIRECTORY_BATCH_SIZE, ...(batch ? { employeeId: batch } : {}) },
+    })) {
+      map.set(employee.id, employee);
+    }
+  }
+  return map;
+}
+
+export function toTeamEmployee(employee: DirectoryEmployee): TeamEmployee {
+  return { id: employee.id, firstName: employee.firstName, lastName: employee.lastName };
+}
+
+/** Imiona i nazwiska wskazanych pracowników z Core Directory. */
 export async function loadTeamEmployees(
   organizationId: string,
   employeeIds: readonly string[],
 ): Promise<Map<string, TeamEmployee>> {
-  const uniqueIds = [...new Set(employeeIds)];
-  const map = new Map<string, TeamEmployee>();
-  if (uniqueIds.length === 0) {
-    return map;
-  }
+  const employees = await loadDirectoryEmployees(organizationId, employeeIds);
+  return new Map([...employees].map(([id, employee]) => [id, toTeamEmployee(employee)]));
+}
 
-  const core = getMachineCoreClient();
-  for (const batch of chunk(uniqueIds, CORE_DIRECTORY_BATCH_SIZE)) {
-    for await (const employee of paginate(core.listProductDirectoryEmployees, {
-      path: { productKey: TIMOTIME_PERMISSIONS.product },
-      query: { organizationId, employeeId: batch, limit: CORE_DIRECTORY_BATCH_SIZE },
-    })) {
-      map.set(employee.id, {
-        id: employee.id,
-        firstName: employee.firstName,
-        lastName: employee.lastName,
-      });
-    }
-  }
-
-  return map;
+/** Kolejność osób na listach: nazwisko, imię, identyfikator. */
+export function compareTeamEmployees(a: TeamEmployee, b: TeamEmployee): number {
+  return (
+    a.lastName.localeCompare(b.lastName, "pl") ||
+    a.firstName.localeCompare(b.firstName, "pl") ||
+    a.id.localeCompare(b.id)
+  );
 }
 
 function sortTeamAbsences(absences: TeamAbsence[]): TeamAbsence[] {
@@ -190,17 +203,25 @@ export interface TeamQueryOptions {
 }
 
 /**
- * Strefa czasowa firmy z katalogu Core (`timeZone` firmy), żeby „dzisiaj” w widoku zespołu liczyć dla firmy, a nie
- * dla serwera. Przy awarii Core albo niepoprawnej strefie widok działa dalej ze strefą domyślną.
+ * Strefa czasowa firmy z katalogu Core. Przy awarii Core rzuca błąd: używaj tam, gdzie zła strefa zapisałaby złe dane
+ * (granice zatwierdzanego miesiąca).
+ */
+export async function requireTeamTimeZone(organizationId: string): Promise<string> {
+  const org = await getMachineCoreClient().getProductDirectoryOrganization({
+    path: { productKey: TIMOTIME_PERMISSIONS.product },
+    query: { organizationId },
+  });
+  return isValidIanaTimeZone(org.timeZone) ? org.timeZone : DEFAULT_TEAM_TIME_ZONE;
+}
+
+/**
+ * Strefa czasowa firmy do widoków, żeby „dzisiaj” w widoku zespołu liczyć dla firmy, a nie dla serwera.
+ * Przy awarii Core albo niepoprawnej strefie widok działa dalej ze strefą domyślną.
  */
 export async function resolveTeamTimeZone(organizationId: string, override?: string): Promise<string> {
   if (override) return override;
   try {
-    const org = await getMachineCoreClient().getProductDirectoryOrganization({
-      path: { productKey: TIMOTIME_PERMISSIONS.product },
-      query: { organizationId },
-    });
-    return isValidIanaTimeZone(org.timeZone) ? org.timeZone : DEFAULT_TEAM_TIME_ZONE;
+    return await requireTeamTimeZone(organizationId);
   } catch {
     return DEFAULT_TEAM_TIME_ZONE;
   }

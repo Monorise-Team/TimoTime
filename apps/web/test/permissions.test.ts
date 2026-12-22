@@ -14,6 +14,7 @@ import { resetMachineCoreTokenCache } from "@/server/core";
 import {
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
   CORE_AUDIT_WRITE_SCOPE,
   CORE_NOTIFICATIONS_SEND_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
@@ -152,6 +153,7 @@ beforeEach(async () => {
           CORE_PERMISSIONS_READ_SCOPE,
           CORE_DIRECTORY_READ_SCOPE,
           CORE_EVENTS_READ_SCOPE,
+          CORE_EVENTS_PUBLISH_SCOPE,
           CORE_NOTIFICATIONS_SEND_SCOPE,
           CORE_AUDIT_WRITE_SCOPE,
         ],
@@ -209,6 +211,8 @@ describe("uprawnienia z migawki MonoriseCore i pamięć podręczna", () => {
       hasTaskTime: false,
       viewReconciliation: false,
       exportReconciliation: false,
+      approveTime: false,
+      exportTimesheets: false,
     });
   });
 
@@ -225,6 +229,8 @@ describe("uprawnienia z migawki MonoriseCore i pamięć podręczna", () => {
       hasTaskTime: true,
       viewReconciliation: false,
       exportReconciliation: false,
+      approveTime: false,
+      exportTimesheets: false,
     });
 
     const teamError = await assertTeamReadScope(caller).catch((e) => e);

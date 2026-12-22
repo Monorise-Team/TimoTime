@@ -72,6 +72,7 @@ export function canViewReconciliation(snapshot: PermissionSnapshot): boolean {
  */
 export function capabilitiesFromSnapshot(snapshot: PermissionSnapshot): Omit<Capabilities, "hasTaskTime"> {
   const viewReconciliation = canViewReconciliation(snapshot);
+  const approveTime = scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.approve"]).type !== "NONE";
   return {
     trackOwnTime:
       can(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read_own"]) &&
@@ -79,6 +80,8 @@ export function capabilitiesFromSnapshot(snapshot: PermissionSnapshot): Omit<Cap
     viewTeam: scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read"]).type !== "NONE",
     viewReconciliation,
     exportReconciliation: viewReconciliation && can(snapshot, TIMOTIME_PERMISSIONS.keys["reports.export"]),
+    approveTime,
+    exportTimesheets: approveTime && can(snapshot, TIMOTIME_PERMISSIONS.keys["reports.export"]),
   };
 }
 

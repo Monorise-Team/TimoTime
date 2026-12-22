@@ -28,6 +28,7 @@ import { resetMachineCoreTokenCache } from "@/server/core";
 import {
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
   CORE_AUDIT_WRITE_SCOPE,
   CORE_NOTIFICATIONS_SEND_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
@@ -156,6 +157,7 @@ beforeAll(async () => {
           CORE_PERMISSIONS_READ_SCOPE,
           CORE_DIRECTORY_READ_SCOPE,
           CORE_EVENTS_READ_SCOPE,
+          CORE_EVENTS_PUBLISH_SCOPE,
           CORE_NOTIFICATIONS_SEND_SCOPE,
           CORE_AUDIT_WRITE_SCOPE,
         ],
@@ -287,6 +289,8 @@ describe("API: sesja, Core SDK, uprawnienia i walidacja", () => {
         hasTaskTime: false,
         viewReconciliation: false,
         exportReconciliation: false,
+        approveTime: false,
+        exportTimesheets: false,
       },
     });
 
@@ -306,6 +310,8 @@ describe("API: sesja, Core SDK, uprawnienia i walidacja", () => {
       hasTaskTime: false,
       viewReconciliation: false,
       exportReconciliation: false,
+      approveTime: false,
+      exportTimesheets: false,
     });
     expect(fakeCore.calls.permissionSnapshot).toBe(2);
     // Token maszynowy został pobrany raz i użyty ponownie z cache

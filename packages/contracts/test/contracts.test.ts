@@ -149,6 +149,8 @@ describe("schematy czasu pracy", () => {
         hasTaskTime: true,
         viewReconciliation: true,
         exportReconciliation: false,
+        approveTime: false,
+        exportTimesheets: false,
       },
     });
     expect(meParsed.apps).toEqual({ products: ["timotime", "kivotasks"], portal: false });
@@ -158,6 +160,8 @@ describe("schematy czasu pracy", () => {
       hasTaskTime: true,
       viewReconciliation: true,
       exportReconciliation: false,
+      approveTime: false,
+      exportTimesheets: false,
     });
 
     const teamEntry = {
