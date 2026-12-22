@@ -26,6 +26,7 @@ import {
 import {
   ArrowLeftRight,
   Briefcase,
+  CalendarDays,
   Clock,
   Coffee,
   FileSpreadsheet,
@@ -61,6 +62,7 @@ export interface TimoTimeShellProps {
   apps: AppSwitcherApps;
   view: AppView;
   canTrackOwn: boolean;
+  canViewMonth: boolean;
   canViewTeam: boolean;
   canViewReports: boolean;
   hasActiveEntry: boolean;
@@ -87,6 +89,7 @@ export function TimoTimeShell({
   apps,
   view,
   canTrackOwn,
+  canViewMonth,
   canViewTeam,
   canViewReports,
   hasActiveEntry,
@@ -107,12 +110,13 @@ export function TimoTimeShell({
   const hotkeys = useMemo(
     () => [
       { shortcut: "g m", handler: () => onNavigate("my-time") },
+      ...(canViewMonth ? [{ shortcut: "g c", handler: () => onNavigate("month") }] : []),
       ...(canViewTeam ? [{ shortcut: "g z", handler: () => onNavigate("team") }] : []),
       ...(canViewReports ? [{ shortcut: "g r", handler: () => onNavigate("reports") }] : []),
       { shortcut: "g o", handler: () => onNavigate("settings") },
       { shortcut: "g w", handler: () => onNavigateSettings("appearance") },
     ],
-    [canViewReports, canViewTeam, onNavigate, onNavigateSettings],
+    [canViewMonth, canViewReports, canViewTeam, onNavigate, onNavigateSettings],
   );
 
   useHotkeys(hotkeys, { ignoreWhenModalOpen: true });
@@ -127,6 +131,18 @@ export function TimoTimeShell({
         keywords: ["czas", "moj", "status", "wpisy", "zegar"],
         onSelect: () => onNavigate("my-time"),
       },
+      ...(canViewMonth
+        ? [
+            {
+              id: "go-month",
+              label: "Miesiąc",
+              icon: <CalendarDays size={16} aria-hidden />,
+              shortcut: "g c",
+              keywords: ["miesiac", "ewidencja", "poprawki", "zatwierdzanie", "norma", "nadgodziny"],
+              onSelect: () => onNavigate("month"),
+            },
+          ]
+        : []),
       ...(canViewTeam
         ? [
             {
@@ -259,6 +275,7 @@ export function TimoTimeShell({
   }, [
     busy,
     canTrackOwn,
+    canViewMonth,
     canViewReports,
     canViewTeam,
     hasActiveEntry,
@@ -283,6 +300,7 @@ export function TimoTimeShell({
         category: "Przejdź do",
         items: [
           { label: "Mój czas", shortcut: "g m" },
+          ...(canViewMonth ? [{ label: "Miesiąc", shortcut: "g c" }] : []),
           ...(canViewTeam ? [{ label: "Zespół", shortcut: "g z" }] : []),
           ...(canViewReports ? [{ label: "Raport", shortcut: "g r" }] : []),
           { label: "Ustawienia", shortcut: "g o" },
@@ -290,7 +308,7 @@ export function TimoTimeShell({
         ],
       },
     ],
-    [canViewReports, canViewTeam],
+    [canViewMonth, canViewReports, canViewTeam],
   );
 
   return (
@@ -312,6 +330,14 @@ export function TimoTimeShell({
             label="Mój czas"
             active={view === "my-time"}
           />
+          {canViewMonth ? (
+            <SidebarLink
+              href={VIEW_HASHES.month}
+              icon={<CalendarDays aria-hidden />}
+              label="Miesiąc"
+              active={view === "month"}
+            />
+          ) : null}
           {canViewTeam ? (
             <SidebarLink href={VIEW_HASHES.team} icon={<Users aria-hidden />} label="Zespół" active={view === "team"} />
           ) : null}

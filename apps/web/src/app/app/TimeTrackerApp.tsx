@@ -11,6 +11,7 @@ import {
 import { productThemes, ThemeProvider, ToastProvider, useToast } from "@monorise-team/ui";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { currentWeekRange, groupEntriesByDay, localDateKey, todayRange } from "@/lib/time-format";
+import { MonthView } from "./MonthView";
 import { MyTimeView } from "./MyTimeView";
 import { ReportsView } from "./ReportsView";
 import { SettingsView } from "./SettingsView";
@@ -26,6 +27,7 @@ import {
   formatStartToastTitle,
   formatStopToastTitle,
   isAccessDeniedError,
+  parseMonthRouteFromHash,
   parseReminderDeepLink,
   parseSettingsSectionFromHash,
   parseViewFromHash,
@@ -33,6 +35,7 @@ import {
   type AppView,
   type SettingsSection,
 } from "./app-views";
+import { parseMonthParam } from "./month-helpers";
 import { parseReportPeriodParam } from "./reconciliation-helpers";
 
 function subscribeLocation(onStoreChange: () => void): () => void {
@@ -74,6 +77,7 @@ function TimeTrackerContent() {
   const search = useSyncExternalStore(subscribeLocation, getSearchSnapshot, getEmptySnapshot);
   const deepLink = useMemo(() => parseReminderDeepLink(search), [search]);
   const reportPeriod = useMemo(() => parseReportPeriodParam(search), [search]);
+  const initialMonth = useMemo(() => parseMonthParam(search), [search]);
   const signInHref = useMemo(() => buildSignInHref({ pathname: "/", search, hash }), [search, hash]);
 
   const [me, setMe] = useState<Me | null>(null);
@@ -113,7 +117,9 @@ function TimeTrackerContent() {
     if (!profile.capabilities.trackOwnTime) {
       let deniedMessage: string | null = null;
       const hasAnyAccess =
-        profile.capabilities.viewTeam || (profile.capabilities.viewReconciliation && profile.capabilities.hasTaskTime);
+        profile.capabilities.viewTeam ||
+        profile.capabilities.approveTime ||
+        (profile.capabilities.viewReconciliation && profile.capabilities.hasTaskTime);
       if (!hasAnyAccess) {
         try {
           await client.time.current();
@@ -423,11 +429,14 @@ function TimeTrackerContent() {
   }
 
   const canTrackOwn = me.capabilities.trackOwnTime && !accessDeniedMessage;
+  const canApproveTime = me.capabilities.approveTime;
+  const canViewMonth = canTrackOwn || canApproveTime;
+  const canExportTimesheets = canApproveTime && me.capabilities.exportTimesheets;
   const canViewTeam = me.capabilities.viewTeam;
   const canViewReports = me.capabilities.viewReconciliation && me.capabilities.hasTaskTime;
   const canExportReports = canViewReports && me.capabilities.exportReconciliation;
 
-  if (!canTrackOwn && !canViewTeam && !canViewReports) {
+  if (!canTrackOwn && !canApproveTime && !canViewTeam && !canViewReports) {
     return (
       <NoAccessView
         me={me}
@@ -439,8 +448,9 @@ function TimeTrackerContent() {
     );
   }
 
-  const activeView = parseViewFromHash(hash, { canViewTeam, canViewReports, canTrackOwn });
+  const activeView = parseViewFromHash(hash, { canViewTeam, canViewReports, canTrackOwn, canApproveTime });
   const activeSettingsSection = parseSettingsSectionFromHash(hash, { canViewReports });
+  const monthRoute = parseMonthRouteFromHash(hash, { canTrackOwn, canApproveTime });
 
   return (
     <TimoTimeShell
@@ -450,6 +460,7 @@ function TimeTrackerContent() {
       apps={me.apps}
       view={activeView}
       canTrackOwn={canTrackOwn}
+      canViewMonth={canViewMonth}
       canViewTeam={canViewTeam}
       canViewReports={canViewReports}
       hasActiveEntry={current !== null}
@@ -469,6 +480,17 @@ function TimeTrackerContent() {
           section={activeSettingsSection}
           canViewReports={canViewReports}
           onSectionChange={navigateToSettings}
+          onUnauthorized={handleUnauthorized}
+          refreshSignal={teamRefreshSignal}
+        />
+      ) : activeView === "month" ? (
+        <MonthView
+          client={client}
+          route={monthRoute}
+          initialMonth={initialMonth}
+          canTrackOwn={canTrackOwn}
+          canApproveTime={canApproveTime}
+          canExport={canExportTimesheets}
           onUnauthorized={handleUnauthorized}
           refreshSignal={teamRefreshSignal}
         />

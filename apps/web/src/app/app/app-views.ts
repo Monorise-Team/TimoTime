@@ -2,7 +2,10 @@ import { ApiError, type TimeEntry, type TimeEntryKind } from "@timotime/client";
 import type { BadgeTone } from "@monorise-team/ui";
 import { entryDurationMs, formatDuration, formatTime } from "@/lib/time-format";
 
-export type AppView = "my-time" | "team" | "reports" | "settings";
+export type AppView = "my-time" | "month" | "team" | "reports" | "settings";
+
+export type MonthRoute =
+  { readonly kind: "mine" } | { readonly kind: "team" } | { readonly kind: "person"; readonly employeeId: string };
 
 export type SettingsSection = "appearance" | "report-email";
 
@@ -10,10 +13,17 @@ export const DEFAULT_SETTINGS_SECTION: SettingsSection = "appearance";
 
 export const VIEW_HASHES: Record<AppView, string> = {
   "my-time": "#moj-czas",
+  month: "#miesiac",
   team: "#zespol",
   reports: "#raporty",
   settings: "#ustawienia",
 };
+
+export const MONTH_TEAM_HASH = "#miesiac/zespol";
+
+export function monthPersonHash(employeeId: string): string {
+  return `${MONTH_TEAM_HASH}/${encodeURIComponent(employeeId)}`;
+}
 
 export const SETTINGS_SECTION_HASHES: Record<SettingsSection, string> = {
   appearance: "#ustawienia/wyglad",
@@ -94,14 +104,21 @@ export function isAccessDeniedError(error: unknown): error is ApiError {
 }
 
 /**
- * Zamienia fragment adresu (`#moj-czas`, `#zespol`, `#raporty`, `#ustawienia`, `#ustawienia/*`, `#wyglad`)
- * na aktywny widok aplikacji. Nieznany fragment albo widok bez wymaganego uprawnienia wraca do widoku „Mój czas”.
+ * Zamienia fragment adresu (`#moj-czas`, `#miesiac`, `#miesiac/zespol`, `#zespol`, `#raporty`,
+ * `#ustawienia`, `#ustawienia/*`, `#wyglad`) na aktywny widok aplikacji.
+ * Nieznany fragment albo widok bez wymaganego uprawnienia wraca do widoku „Mój czas” (lub pierwszego dostępnego).
  */
 export function parseViewFromHash(
   hash: string,
-  capabilities: { canViewTeam: boolean; canViewReports?: boolean; canTrackOwn?: boolean },
+  capabilities: {
+    canViewTeam: boolean;
+    canViewReports?: boolean;
+    canTrackOwn?: boolean;
+    canApproveTime?: boolean;
+  },
 ): AppView {
   const normalized = hash.trim().toLowerCase();
+  const canViewMonth = (capabilities.canTrackOwn ?? true) || Boolean(capabilities.canApproveTime);
   if (
     normalized === VIEW_HASHES.settings ||
     normalized.startsWith(`${VIEW_HASHES.settings}/`) ||
@@ -109,14 +126,47 @@ export function parseViewFromHash(
   ) {
     return "settings";
   }
+  if ((normalized === VIEW_HASHES.month || normalized.startsWith(`${VIEW_HASHES.month}/`)) && canViewMonth) {
+    return "month";
+  }
   if (normalized === VIEW_HASHES.team && capabilities.canViewTeam) return "team";
   if (normalized === VIEW_HASHES.reports && capabilities.canViewReports) return "reports";
   if (normalized === VIEW_HASHES["my-time"]) return "my-time";
   if (capabilities.canTrackOwn === false) {
     if (capabilities.canViewTeam) return "team";
+    if (capabilities.canApproveTime) return "month";
     if (capabilities.canViewReports) return "reports";
   }
   return "my-time";
+}
+
+const MONTH_PERSON_HASH_REGEX = /^#miesiac\/zespol\/([^/]+)\/?$/i;
+const MONTH_TEAM_HASH_REGEX = /^#miesiac\/zespol\/?$/i;
+
+/**
+ * Rozpoznaje podwidok zakładki „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<employeeId>`).
+ * Bez `canApproveTime` zawsze zwraca własny miesiąc; bez `canTrackOwn` otwiera zespół.
+ */
+export function parseMonthRouteFromHash(
+  hash: string,
+  capabilities: { canTrackOwn: boolean; canApproveTime: boolean },
+): MonthRoute {
+  if (!capabilities.canApproveTime) return { kind: "mine" };
+  const trimmed = hash.trim();
+  const personMatch = MONTH_PERSON_HASH_REGEX.exec(trimmed);
+  if (personMatch?.[1]) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(personMatch[1]);
+    } catch {
+      decoded = personMatch[1];
+    }
+    const employeeId = decoded.trim();
+    if (employeeId) return { kind: "person", employeeId };
+  }
+  if (MONTH_TEAM_HASH_REGEX.test(trimmed)) return { kind: "team" };
+  if (!capabilities.canTrackOwn) return { kind: "team" };
+  return { kind: "mine" };
 }
 
 /**
