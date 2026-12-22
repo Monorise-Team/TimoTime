@@ -435,6 +435,8 @@ function TimeTrackerContent() {
     <TimoTimeShell
       organizationName={me.organization.name}
       personName={me.employee.fullName}
+      accountEmail={me.account.email}
+      apps={me.apps}
       view={activeView}
       canTrackOwn={canTrackOwn}
       canViewTeam={canViewTeam}

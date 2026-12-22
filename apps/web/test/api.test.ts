@@ -280,6 +280,7 @@ describe("API: sesja, Core SDK, uprawnienia i walidacja", () => {
         jobTitle: "Specjalistka logistyki",
       },
       organization: { id: acme.id, name: "Acme" },
+      apps: { products: ["timotime"], portal: false },
       capabilities: {
         trackOwnTime: true,
         viewTeam: false,

@@ -3,6 +3,7 @@
 import type { TimeEntryKind } from "@timotime/client";
 import {
   AppShell,
+  AppSwitcher,
   Banner,
   Card,
   CommandPalette,
@@ -17,6 +18,7 @@ import {
   useCommandPalette,
   useHotkeys,
   useSidebar,
+  type AppSwitcherApps,
   type CommandPaletteGroup,
   type CommandPaletteItem,
   type ShortcutHelpCategory,
@@ -37,6 +39,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
+import { appSwitchHref } from "./app-links";
 import { VIEW_HASHES, buildSwitchAccountHref, type AppView } from "./app-views";
 
 function switchAccount() {
@@ -46,6 +49,8 @@ function switchAccount() {
 export interface TimoTimeShellProps {
   organizationName: string;
   personName: string;
+  accountEmail: string;
+  apps: AppSwitcherApps;
   view: AppView;
   canTrackOwn: boolean;
   canViewTeam: boolean;
@@ -69,6 +74,8 @@ export interface TimoTimeShellProps {
 export function TimoTimeShell({
   organizationName,
   personName,
+  accountEmail,
+  apps,
   view,
   canTrackOwn,
   canViewTeam,
@@ -271,7 +278,12 @@ export function TimoTimeShell({
         aria-label="Nawigacja TimoTime"
         footer={<SidebarFooter view={view} busy={busy} onSignOut={onSignOut} />}
       >
-        <SidebarHeader organizationName={organizationName} personName={personName} />
+        <SidebarHeader
+          organizationName={organizationName}
+          personName={personName}
+          accountEmail={accountEmail}
+          apps={apps}
+        />
         <SidebarNav>
           <SidebarLink
             href={VIEW_HASHES["my-time"]}
@@ -312,12 +324,33 @@ export function TimoTimeShell({
   );
 }
 
-function SidebarHeader({ organizationName, personName }: { organizationName: string; personName: string }) {
+function SidebarHeader({
+  organizationName,
+  personName,
+  accountEmail,
+  apps,
+}: {
+  organizationName: string;
+  personName: string;
+  accountEmail: string;
+  apps: AppSwitcherApps;
+}) {
   const { collapsed } = useSidebar();
+  const switcher = (
+    <AppSwitcher
+      apps={apps}
+      current="timotime"
+      hrefFor={(app) => appSwitchHref(app, accountEmail, window.location.origin)}
+      className={collapsed ? undefined : "-my-1.5"}
+    />
+  );
   if (collapsed) {
     return (
-      <div className="flex justify-center pt-3 pb-2" title={`TimoTime · ${organizationName} · ${personName}`}>
-        <ThemedProductIcon product="timotime" size={32} alt="" />
+      <div className="flex flex-col items-center gap-2 pt-3 pb-2">
+        <div title={`TimoTime · ${organizationName} · ${personName}`}>
+          <ThemedProductIcon product="timotime" size={32} alt="" />
+        </div>
+        {switcher}
       </div>
     );
   }
@@ -325,7 +358,10 @@ function SidebarHeader({ organizationName, personName }: { organizationName: str
     <div className="flex items-start gap-2.5 px-3 pt-3 pb-2">
       <ThemedProductIcon product="timotime" size={32} alt="" className="mt-0.5" />
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium tracking-wide text-text-tertiary uppercase">TimoTime</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium tracking-wide text-text-tertiary uppercase">TimoTime</p>
+          {switcher}
+        </div>
         <p className="truncate text-sm font-semibold text-text-primary">{organizationName}</p>
         <p className="truncate text-xs text-text-secondary">{personName}</p>
       </div>
