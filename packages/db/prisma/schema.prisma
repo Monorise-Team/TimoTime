@@ -179,3 +179,125 @@ model ReportEmailSubscription {
   @@map("report_email_subscriptions")
   @@schema("public")
 }
+
+/// Co osoba chce zrobić z wpisem w poprawce (ADR-0122).
+enum TimeCorrectionAction {
+  ADD
+  CHANGE
+  REMOVE
+
+  @@map("time_correction_action")
+  @@schema("public")
+}
+
+enum TimeCorrectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+
+  @@map("time_correction_status")
+  @@schema("public")
+}
+
+/// Poprawka zakończonego wpisu zgłoszona przez pracownika i rozpatrywana przez kierownika (K-11, ADR-0122).
+/// Po zgłoszeniu treść jest niezmienna. Przyjęcie zapisuje wpis w tej samej transakcji (`withCorrectionDecision`).
+model TimeCorrection {
+  id                 String               @id @db.Uuid
+  organizationId     String               @map("organization_id") @db.Uuid
+  /// Konto Monorise osoby, której dotyczy wpis (zawsze osoba zgłaszająca).
+  accountId          String               @map("account_id") @db.Uuid
+  employeeId         String               @map("employee_id") @db.Uuid
+  action             TimeCorrectionAction
+  /// Poprawiany wpis; przy `ADD` identyfikator, który wpis dostanie po przyjęciu. Bez klucza obcego, bo wpis może zniknąć.
+  entryId            String               @map("entry_id") @db.Uuid
+  /// Wartości wpisu z chwili zgłoszenia (`CHANGE` i `REMOVE`).
+  originalKind       TimeEntryKind?       @map("original_kind")
+  originalStartedAt  DateTime?            @map("original_started_at") @db.Timestamptz(3)
+  originalEndedAt    DateTime?            @map("original_ended_at") @db.Timestamptz(3)
+  /// Proponowane wartości (`ADD` i `CHANGE`).
+  kind               TimeEntryKind?
+  startedAt          DateTime?            @map("started_at") @db.Timestamptz(3)
+  endedAt            DateTime?            @map("ended_at") @db.Timestamptz(3)
+  note               String?
+  reason             String
+  status             TimeCorrectionStatus @default(PENDING)
+  decidedByAccountId String?              @map("decided_by_account_id") @db.Uuid
+  decidedAt          DateTime?            @map("decided_at") @db.Timestamptz(3)
+  decisionNote       String?              @map("decision_note")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([organizationId, employeeId, createdAt], map: "time_corrections_org_employee_created_idx")
+  @@map("time_corrections")
+  @@schema("public")
+}
+
+enum TimesheetStatus {
+  APPROVED
+  REOPENED
+
+  @@map("timesheet_status")
+  @@schema("public")
+}
+
+/// Zatwierdzony miesiąc pracownika (K-11, ADR-0122). Brak wiersza oznacza miesiąc jeszcze niezatwierdzony.
+/// `APPROVED` zamyka wpisy między `periodStart` a `periodEnd` (wyzwalacz w migracji), `REOPENED` je odblokowuje
+/// i zachowuje ostatnie zatwierdzenie do czasu następnego.
+model Timesheet {
+  organizationId      String          @map("organization_id") @db.Uuid
+  employeeId          String          @map("employee_id") @db.Uuid
+  /// Miesiąc kalendarzowy w strefie firmy (`YYYY-MM`).
+  month               String
+  /// Konto Monorise pracownika.
+  accountId           String          @map("account_id") @db.Uuid
+  status              TimesheetStatus
+  /// Numer zatwierdzenia: 1 za pierwszym razem, wyższy po ponownym otwarciu i zatwierdzeniu.
+  revision            Int
+  /// Wersja zasobu w zdarzeniach; rośnie przy zatwierdzeniu i przy ponownym otwarciu.
+  resourceVersion     Int             @map("resource_version")
+  /// Strefa czasowa firmy z chwili zatwierdzenia.
+  timeZone            String          @map("time_zone")
+  periodStart         DateTime        @map("period_start") @db.Timestamptz(3)
+  /// Początek następnego miesiąca (wyłącznie).
+  periodEnd           DateTime        @map("period_end") @db.Timestamptz(3)
+  /// Dni i sumy z ostatniego zatwierdzenia w kształcie zdarzenia `timotime.timesheet.approved`.
+  days                Json            @db.JsonB
+  totals              Json            @db.JsonB
+  approvedByAccountId String          @map("approved_by_account_id") @db.Uuid
+  approvedAt          DateTime        @map("approved_at") @db.Timestamptz(3)
+  reopenedByAccountId String?         @map("reopened_by_account_id") @db.Uuid
+  reopenedAt          DateTime?       @map("reopened_at") @db.Timestamptz(3)
+  reopenReason        String?         @map("reopen_reason")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([organizationId, employeeId, month])
+  @@index([organizationId, month], map: "timesheets_org_month_idx")
+  @@map("timesheets")
+  @@schema("public")
+}
+
+/// Zdarzenie TimoTime czekające na wysyłkę do kanału zdarzeń MonoriseCore (`publishProductEvents`, ADR-0105).
+/// Zapisywane w tej samej transakcji co zmiana miesiąca; koperta jest niezmienna.
+model OutboxEvent {
+  id              String    @id @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  type            String
+  version         Int
+  resourceType    String    @map("resource_type")
+  resourceId      String    @map("resource_id")
+  resourceVersion Int       @map("resource_version")
+  payload         Json      @db.JsonB
+  occurredAt      DateTime  @map("occurred_at") @db.Timestamptz(3)
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts        Int       @default(0)
+  nextAttemptAt   DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  failedAt        DateTime? @map("failed_at") @db.Timestamptz(3)
+  lastError       String?   @map("last_error")
+
+  @@unique([organizationId, resourceType, resourceId, resourceVersion], map: "outbox_events_resource_version_key")
+  @@index([nextAttemptAt, occurredAt, id], map: "outbox_events_pending_idx")
+  @@map("outbox_events")
+  @@schema("public")
+}
