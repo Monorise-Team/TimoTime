@@ -6,6 +6,8 @@ import {
   formatStartToastTitle,
   formatStopToastTitle,
   getVisibleSettingsSections,
+  monthPersonHash,
+  parseMonthRouteFromHash,
   parseReminderDeepLink,
   parseSettingsSectionFromHash,
   parseViewFromHash,
@@ -73,6 +75,45 @@ describe("rozpoznawanie widoku z fragmentu adresu (hash)", () => {
       "team",
     );
     expect(parseViewFromHash("", { canViewTeam: false, canViewReports: true, canTrackOwn: false })).toBe("reports");
+  });
+
+  it("otwiera widok Miesiąc i rozpoznaje trasy własne, zespołu i pojedynczej osoby", () => {
+    expect(parseViewFromHash("#miesiac", { canViewTeam: false, canTrackOwn: true, canApproveTime: false })).toBe(
+      "month",
+    );
+    expect(parseViewFromHash("#miesiac/zespol", { canViewTeam: false, canTrackOwn: false, canApproveTime: true })).toBe(
+      "month",
+    );
+    expect(
+      parseViewFromHash("#miesiac/zespol/emp-1", { canViewTeam: false, canTrackOwn: false, canApproveTime: true }),
+    ).toBe("month");
+    expect(parseViewFromHash("#miesiac", { canViewTeam: false, canTrackOwn: false, canApproveTime: false })).toBe(
+      "my-time",
+    );
+    expect(parseViewFromHash("#miesiac-inne", { canViewTeam: false, canTrackOwn: true, canApproveTime: true })).toBe(
+      "my-time",
+    );
+    expect(parseViewFromHash("", { canViewTeam: false, canTrackOwn: false, canApproveTime: true })).toBe("month");
+
+    expect(parseMonthRouteFromHash("#miesiac", { canTrackOwn: true, canApproveTime: true })).toEqual({ kind: "mine" });
+    expect(parseMonthRouteFromHash("#miesiac/zespol", { canTrackOwn: true, canApproveTime: true })).toEqual({
+      kind: "team",
+    });
+    expect(parseMonthRouteFromHash("#miesiac/zespol", { canTrackOwn: true, canApproveTime: false })).toEqual({
+      kind: "mine",
+    });
+    expect(parseMonthRouteFromHash("#miesiac/zespol/AbC-123", { canTrackOwn: true, canApproveTime: false })).toEqual({
+      kind: "mine",
+    });
+    expect(parseMonthRouteFromHash("#miesiac", { canTrackOwn: false, canApproveTime: true })).toEqual({ kind: "team" });
+    expect(parseMonthRouteFromHash("#miesiac/zespol/AbC-123", { canTrackOwn: true, canApproveTime: true })).toEqual({
+      kind: "person",
+      employeeId: "AbC-123",
+    });
+    expect(parseMonthRouteFromHash(monthPersonHash("emp 1"), { canTrackOwn: true, canApproveTime: true })).toEqual({
+      kind: "person",
+      employeeId: "emp 1",
+    });
   });
 });
 

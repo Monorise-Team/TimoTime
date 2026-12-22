@@ -147,6 +147,8 @@ Przykład: Anna zgłasza brakujący wpis z 12 listopada od 8:00 do 16:00. Jan, k
 
 Zdarzenia do Core wychodzą ze skrzynki nadawczej, a ponawianie w tle ustawia `TIMOTIME_OUTBOX_INTERVAL_MS`. Zasady liczenia i zapisu: [`docs/agents/timesheets.md`](docs/agents/timesheets.md).
 
+W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<id>`, parametr `?month=2026-11`, skrót `g c`, widoczny przy `trackOwnTime` albo `approveTime`) pokazuje dni i sumy w strefie firmy, pozwala zgłaszać i wycofywać poprawki wpisów, rozpatrywać zgłoszenia zespołu, zatwierdzać miesiące pojedynczo lub partiami, ponownie je otwierać z powodem oraz pobierać plik CSV.
+
 ## Rejestracja uprawnień w MonoriseCore
 
 TimoTime deklaruje w kodzie (`packages/contracts/src/permissions.ts`) swój manifest uprawnień (`TIMOTIME_PERMISSION_MANIFEST`) oraz gotowe role produktu (`TIMOTIME_ROLE_TEMPLATES`: Pracownik i Kierownik). Polecenie rejestracji pobiera w MonoriseCore token maszynowy OAuth 2.1 (`grant_type=client_credentials`, zakres `core:permissions.register`), po czym wysyła najpierw manifest na `PUT /core/v1/products/timotime/permissions`, a następnie szablony ról na `PUT /core/v1/products/timotime/role-templates`. Operacja jest idempotentna: ponowne uruchomienie bez zmian niczego nie modyfikuje.

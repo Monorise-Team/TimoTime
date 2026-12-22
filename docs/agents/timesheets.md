@@ -46,3 +46,14 @@ Migracja `20261222200000_timesheets`. Zasad pilnuje baza, a nie tylko serwer:
 ## Testy
 
 `packages/db/test/timesheets.test.ts` (wymaga PostgreSQL) sprawdza separację firm i osób, próby zapisu poza poprawką, granice miesiąca w strefie firmy oraz zmianę wpisu w trakcie zatwierdzania. W `apps/web/test` czyste reguły sprawdza `timesheet-rules.test.ts`, a usługi z bazą i atrapą Core `timesheets-db.test.ts`.
+
+## Ekrany
+
+Widok „Miesiąc” w `apps/web/src/app/app/` (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<employeeId>`, `?month=YYYY-MM`, skrót `g c`):
+
+- `MonthView.tsx` trzyma wybrany miesiąc, zakładki „Mój miesiąc” / „Zespół” (tylko przy obu uprawnieniach) oraz obsługę cofnięcia do poprzedniego miesiąca po `422` dla domyślnego miesiąca.
+- `MyMonth.tsx` i `CorrectionDialog.tsx` obsługują własny miesiąc, zgłaszanie i wycofywanie poprawek z walidacją `422` przy polach.
+- `TeamMonth.tsx` pokazuje przeszkody, pomija osoby z zerowym czasem pracy przy „Zaznacz wszystkie”, wysyła zatwierdzenie w partiach po `MAX_APPROVED_TIMESHEETS` i udostępnia menu CSV.
+- `PersonMonth.tsx` pokazuje czekające poprawki na górze, zatwierdzanie i ponowne otwarcie z powodem oraz odświeża dane po `409`.
+- `TimesheetDaysTable.tsx` współdzieli nagłówek stanu, 6 sum i tabelę dni z rozwijanymi wpisami.
+- `apps/web/src/lib/zoned-time.ts` i `month-helpers.ts` zawierają czyste funkcje czasu w strefie firmy (także przy zmianach czasu DST), odmiany, opisy przeszkód, zaznaczania i podziału na partie.
