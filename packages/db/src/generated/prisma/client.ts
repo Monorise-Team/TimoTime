@@ -101,6 +101,11 @@ export type TimeCorrection = Prisma.TimeCorrectionModel
  */
 export type Timesheet = Prisma.TimesheetModel
 /**
+ * Model PersonRemoval
+ * Zlecenie usunięcia danych osoby z Core (K-26, ADR-0120): tylko identyfikatory i daty, bez RLS.
+ */
+export type PersonRemoval = Prisma.PersonRemovalModel
+/**
  * Model OutboxEvent
  * Zdarzenie TimoTime czekające na wysyłkę do kanału zdarzeń MonoriseCore (`publishProductEvents`, ADR-0105).
  * Zapisywane w tej samej transakcji co zmiana miesiąca; koperta jest niezmienna.

@@ -17,6 +17,9 @@ const parseIntervalMs = (value: string | undefined, fallback: number): number =>
 /** Domyślny interwał zadania przypomnień o czasie pracy w ms (co 5 minut). */
 export const DEFAULT_REMINDERS_INTERVAL_MS = 5 * 60_000;
 
+/** Co ile domyślnie sprawdzać zlecenia usunięcia danych osób (15 sekund). */
+export const DEFAULT_PERSON_REMOVALS_INTERVAL_MS = 15_000;
+
 /** Ustawienia serwera ze zmiennych środowiskowych (lokalnie `.env.local`, tworzy go `pnpm setup:env`). */
 export const config = {
   /** Baza timo_time, rola aplikacji timo_time_app (bez omijania RLS). */
@@ -77,5 +80,9 @@ export const config = {
   get outboxIntervalMs() {
     const fallback = process.env.NODE_ENV === "development" ? 5000 : 0;
     return parseIntervalMs(process.env.TIMOTIME_OUTBOX_INTERVAL_MS, fallback);
+  },
+  /** Co ile sprawdzać zlecenia usunięcia danych osób w ms (K-26, ADR-0120); `0` wyłącza. */
+  get personRemovalsIntervalMs() {
+    return parseIntervalMs(process.env.TIMOTIME_PERSON_REMOVALS_INTERVAL_MS, DEFAULT_PERSON_REMOVALS_INTERVAL_MS);
   },
 };
