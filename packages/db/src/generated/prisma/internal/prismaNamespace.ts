@@ -404,7 +404,10 @@ export const ModelName = {
   EventResourceVersion: 'EventResourceVersion',
   EmployeeAbsence: 'EmployeeAbsence',
   TaskTimeDailyTotal: 'TaskTimeDailyTotal',
-  ReportEmailSubscription: 'ReportEmailSubscription'
+  ReportEmailSubscription: 'ReportEmailSubscription',
+  TimeCorrection: 'TimeCorrection',
+  Timesheet: 'Timesheet',
+  OutboxEvent: 'OutboxEvent'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -420,7 +423,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "session" | "timeEntry" | "eventFeedCursor" | "processedEvent" | "eventResourceVersion" | "employeeAbsence" | "taskTimeDailyTotal" | "reportEmailSubscription"
+    modelProps: "session" | "timeEntry" | "eventFeedCursor" | "processedEvent" | "eventResourceVersion" | "employeeAbsence" | "taskTimeDailyTotal" | "reportEmailSubscription" | "timeCorrection" | "timesheet" | "outboxEvent"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1016,6 +1019,228 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    TimeCorrection: {
+      payload: Prisma.$TimeCorrectionPayload<ExtArgs>
+      fields: Prisma.TimeCorrectionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TimeCorrectionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TimeCorrectionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>
+        }
+        findFirst: {
+          args: Prisma.TimeCorrectionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TimeCorrectionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>
+        }
+        findMany: {
+          args: Prisma.TimeCorrectionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>[]
+        }
+        create: {
+          args: Prisma.TimeCorrectionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>
+        }
+        createMany: {
+          args: Prisma.TimeCorrectionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TimeCorrectionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>[]
+        }
+        delete: {
+          args: Prisma.TimeCorrectionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>
+        }
+        update: {
+          args: Prisma.TimeCorrectionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>
+        }
+        deleteMany: {
+          args: Prisma.TimeCorrectionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TimeCorrectionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TimeCorrectionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>[]
+        }
+        upsert: {
+          args: Prisma.TimeCorrectionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimeCorrectionPayload>
+        }
+        aggregate: {
+          args: Prisma.TimeCorrectionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTimeCorrection>
+        }
+        groupBy: {
+          args: Prisma.TimeCorrectionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TimeCorrectionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TimeCorrectionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TimeCorrectionCountAggregateOutputType> | number
+        }
+      }
+    }
+    Timesheet: {
+      payload: Prisma.$TimesheetPayload<ExtArgs>
+      fields: Prisma.TimesheetFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TimesheetFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TimesheetFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>
+        }
+        findFirst: {
+          args: Prisma.TimesheetFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TimesheetFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>
+        }
+        findMany: {
+          args: Prisma.TimesheetFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>[]
+        }
+        create: {
+          args: Prisma.TimesheetCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>
+        }
+        createMany: {
+          args: Prisma.TimesheetCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TimesheetCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>[]
+        }
+        delete: {
+          args: Prisma.TimesheetDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>
+        }
+        update: {
+          args: Prisma.TimesheetUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>
+        }
+        deleteMany: {
+          args: Prisma.TimesheetDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TimesheetUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TimesheetUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>[]
+        }
+        upsert: {
+          args: Prisma.TimesheetUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TimesheetPayload>
+        }
+        aggregate: {
+          args: Prisma.TimesheetAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTimesheet>
+        }
+        groupBy: {
+          args: Prisma.TimesheetGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TimesheetGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TimesheetCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TimesheetCountAggregateOutputType> | number
+        }
+      }
+    }
+    OutboxEvent: {
+      payload: Prisma.$OutboxEventPayload<ExtArgs>
+      fields: Prisma.OutboxEventFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OutboxEventFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OutboxEventFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>
+        }
+        findFirst: {
+          args: Prisma.OutboxEventFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OutboxEventFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>
+        }
+        findMany: {
+          args: Prisma.OutboxEventFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>[]
+        }
+        create: {
+          args: Prisma.OutboxEventCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>
+        }
+        createMany: {
+          args: Prisma.OutboxEventCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OutboxEventCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>[]
+        }
+        delete: {
+          args: Prisma.OutboxEventDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>
+        }
+        update: {
+          args: Prisma.OutboxEventUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>
+        }
+        deleteMany: {
+          args: Prisma.OutboxEventDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OutboxEventUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OutboxEventUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>[]
+        }
+        upsert: {
+          args: Prisma.OutboxEventUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OutboxEventPayload>
+        }
+        aggregate: {
+          args: Prisma.OutboxEventAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOutboxEvent>
+        }
+        groupBy: {
+          args: Prisma.OutboxEventGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OutboxEventGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OutboxEventCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OutboxEventCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1154,12 +1379,90 @@ export const ReportEmailSubscriptionScalarFieldEnum = {
 export type ReportEmailSubscriptionScalarFieldEnum = (typeof ReportEmailSubscriptionScalarFieldEnum)[keyof typeof ReportEmailSubscriptionScalarFieldEnum]
 
 
+export const TimeCorrectionScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  accountId: 'accountId',
+  employeeId: 'employeeId',
+  action: 'action',
+  entryId: 'entryId',
+  originalKind: 'originalKind',
+  originalStartedAt: 'originalStartedAt',
+  originalEndedAt: 'originalEndedAt',
+  kind: 'kind',
+  startedAt: 'startedAt',
+  endedAt: 'endedAt',
+  note: 'note',
+  reason: 'reason',
+  status: 'status',
+  decidedByAccountId: 'decidedByAccountId',
+  decidedAt: 'decidedAt',
+  decisionNote: 'decisionNote',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TimeCorrectionScalarFieldEnum = (typeof TimeCorrectionScalarFieldEnum)[keyof typeof TimeCorrectionScalarFieldEnum]
+
+
+export const TimesheetScalarFieldEnum = {
+  organizationId: 'organizationId',
+  employeeId: 'employeeId',
+  month: 'month',
+  accountId: 'accountId',
+  status: 'status',
+  revision: 'revision',
+  resourceVersion: 'resourceVersion',
+  timeZone: 'timeZone',
+  periodStart: 'periodStart',
+  periodEnd: 'periodEnd',
+  days: 'days',
+  totals: 'totals',
+  approvedByAccountId: 'approvedByAccountId',
+  approvedAt: 'approvedAt',
+  reopenedByAccountId: 'reopenedByAccountId',
+  reopenedAt: 'reopenedAt',
+  reopenReason: 'reopenReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TimesheetScalarFieldEnum = (typeof TimesheetScalarFieldEnum)[keyof typeof TimesheetScalarFieldEnum]
+
+
+export const OutboxEventScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  type: 'type',
+  version: 'version',
+  resourceType: 'resourceType',
+  resourceId: 'resourceId',
+  resourceVersion: 'resourceVersion',
+  payload: 'payload',
+  occurredAt: 'occurredAt',
+  publishedAt: 'publishedAt',
+  attempts: 'attempts',
+  nextAttemptAt: 'nextAttemptAt',
+  failedAt: 'failedAt',
+  lastError: 'lastError'
+} as const
+
+export type OutboxEventScalarFieldEnum = (typeof OutboxEventScalarFieldEnum)[keyof typeof OutboxEventScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
 } as const
 
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
@@ -1176,6 +1479,15 @@ export const NullsOrder = {
 } as const
 
 export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
+export const JsonNullValueFilter = {
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
 
 
 
@@ -1251,6 +1563,62 @@ export type EnumReportEmailFrequencyFieldRefInput<$PrismaModel> = FieldRefInputT
  * Reference to a field of type 'ReportEmailFrequency[]'
  */
 export type ListEnumReportEmailFrequencyFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ReportEmailFrequency[]'>
+    
+
+
+/**
+ * Reference to a field of type 'TimeCorrectionAction'
+ */
+export type EnumTimeCorrectionActionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TimeCorrectionAction'>
+    
+
+
+/**
+ * Reference to a field of type 'TimeCorrectionAction[]'
+ */
+export type ListEnumTimeCorrectionActionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TimeCorrectionAction[]'>
+    
+
+
+/**
+ * Reference to a field of type 'TimeCorrectionStatus'
+ */
+export type EnumTimeCorrectionStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TimeCorrectionStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'TimeCorrectionStatus[]'
+ */
+export type ListEnumTimeCorrectionStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TimeCorrectionStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'TimesheetStatus'
+ */
+export type EnumTimesheetStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TimesheetStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'TimesheetStatus[]'
+ */
+export type ListEnumTimesheetStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TimesheetStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Json'
+ */
+export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
+    
+
+
+/**
+ * Reference to a field of type 'QueryMode'
+ */
+export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
     
 
 
@@ -1426,6 +1794,9 @@ export type GlobalOmitConfig = {
   employeeAbsence?: Prisma.EmployeeAbsenceOmit
   taskTimeDailyTotal?: Prisma.TaskTimeDailyTotalOmit
   reportEmailSubscription?: Prisma.ReportEmailSubscriptionOmit
+  timeCorrection?: Prisma.TimeCorrectionOmit
+  timesheet?: Prisma.TimesheetOmit
+  outboxEvent?: Prisma.OutboxEventOmit
 }
 
 /* Types for Logging */

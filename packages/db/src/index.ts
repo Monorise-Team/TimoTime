@@ -119,3 +119,78 @@ export async function withEventSync<T>(
     return fn(tx);
   });
 }
+
+/** Zmienne transakcji dla jednej osoby z zespołu: firma i konto działającej osoby oraz pracownik, którego dotyczy zapis. */
+async function applyEmployeeScope(tx: Pick<Tx, "$executeRaw">, actor: Actor, employeeId: string): Promise<void> {
+  const organizationId = assertUuid(actor.organizationId, "actor.organizationId");
+  const accountId = assertUuid(actor.accountId, "actor.accountId");
+  const validEmployeeId = assertUuid(employeeId, "employeeId");
+  await tx.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true),
+                              set_config('app.account_id', ${accountId}, true),
+                              set_config('app.team_scope', '', true),
+                              set_config('app.team_employee_ids', ${validEmployeeId}, true)`;
+}
+
+/**
+ * Rozpatrzenie jednej poprawki wpisu (ADR-0122) przez osobę z `timotime.entries.approve` w zakresie pracownika.
+ * RLS pozwala wtedy zapisać tylko wpis z tej poprawki i tylko na wartości z tej poprawki, a potem jej decyzję.
+ * Zakres uprawnienia sprawdza serwer przed wywołaniem.
+ */
+export async function withCorrectionDecision<T>(
+  db: PrismaClient,
+  actor: Actor,
+  target: { readonly correctionId: string; readonly employeeId: string },
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const correctionId = assertUuid(target.correctionId, "target.correctionId");
+  return db.$transaction(async (tx) => {
+    await applyEmployeeScope(tx, actor, target.employeeId);
+    await tx.$executeRaw`SELECT set_config('app.time_correction_id', ${correctionId}, true)`;
+    return fn(tx);
+  });
+}
+
+/**
+ * Zatwierdzenie albo ponowne otwarcie miesiąca jednej osoby (ADR-0122). RLS pozwala wtedy czytać wpisy tej osoby,
+ * zapisać jej miesiąc i zdarzenie w skrzynce nadawczej; wpisów w tej transakcji nie da się zmienić.
+ * Zakres uprawnienia sprawdza serwer przed wywołaniem.
+ */
+export async function withTimesheetApproval<T>(
+  db: PrismaClient,
+  actor: Actor,
+  employeeId: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  return db.$transaction(async (tx) => {
+    await applyEmployeeScope(tx, actor, employeeId);
+    await tx.$executeRaw`SELECT set_config('app.timesheet_approval', 'on', true)`;
+    return fn(tx);
+  });
+}
+
+/**
+ * Wyłączna blokada czasu pracy jednej osoby do końca transakcji. Zatwierdzanie bierze ją przed odczytem wpisów,
+ * żeby nikt nie zmienił wpisu między policzeniem a zamknięciem miesiąca (wyzwalacze wpisów i poprawek biorą
+ * tę samą blokadę jako współdzieloną).
+ */
+export async function lockEmployeeTime(
+  tx: Pick<Tx, "$executeRaw">,
+  organizationId: string,
+  employeeId: string,
+): Promise<void> {
+  const key = `${assertUuid(organizationId, "organizationId")}:${assertUuid(employeeId, "employeeId")}`.toLowerCase();
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/**
+ * Proces wysyłający zdarzenia ze skrzynki nadawczej do Core. Działa bez firmy i osoby: widzi zdarzenia wszystkich firm
+ * i zmienia tylko stan wysyłki (wyzwalacz blokuje kopertę). Inne tabele są wtedy niewidoczne.
+ */
+export async function withOutboxWorker<T>(db: PrismaClient, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.organization_id', '', true),
+                                set_config('app.account_id', '', true),
+                                set_config('app.outbox_worker', 'true', true)`;
+    return fn(tx);
+  });
+}

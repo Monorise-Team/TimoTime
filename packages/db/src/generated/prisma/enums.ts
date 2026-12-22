@@ -25,3 +25,30 @@ export const ReportEmailFrequency = {
 } as const
 
 export type ReportEmailFrequency = (typeof ReportEmailFrequency)[keyof typeof ReportEmailFrequency]
+
+
+export const TimeCorrectionAction = {
+  ADD: 'ADD',
+  CHANGE: 'CHANGE',
+  REMOVE: 'REMOVE'
+} as const
+
+export type TimeCorrectionAction = (typeof TimeCorrectionAction)[keyof typeof TimeCorrectionAction]
+
+
+export const TimeCorrectionStatus = {
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  REJECTED: 'REJECTED',
+  WITHDRAWN: 'WITHDRAWN'
+} as const
+
+export type TimeCorrectionStatus = (typeof TimeCorrectionStatus)[keyof typeof TimeCorrectionStatus]
+
+
+export const TimesheetStatus = {
+  APPROVED: 'APPROVED',
+  REOPENED: 'REOPENED'
+} as const
+
+export type TimesheetStatus = (typeof TimesheetStatus)[keyof typeof TimesheetStatus]

@@ -87,3 +87,22 @@ export type TaskTimeDailyTotal = Prisma.TaskTimeDailyTotalModel
  * `withReportScheduler` i zapisuje tylko okres ostatniej wysyłki.
  */
 export type ReportEmailSubscription = Prisma.ReportEmailSubscriptionModel
+/**
+ * Model TimeCorrection
+ * Poprawka zakończonego wpisu zgłoszona przez pracownika i rozpatrywana przez kierownika (K-11, ADR-0122).
+ * Po zgłoszeniu treść jest niezmienna. Przyjęcie zapisuje wpis w tej samej transakcji (`withCorrectionDecision`).
+ */
+export type TimeCorrection = Prisma.TimeCorrectionModel
+/**
+ * Model Timesheet
+ * Zatwierdzony miesiąc pracownika (K-11, ADR-0122). Brak wiersza oznacza miesiąc jeszcze niezatwierdzony.
+ * `APPROVED` zamyka wpisy między `periodStart` a `periodEnd` (wyzwalacz w migracji), `REOPENED` je odblokowuje
+ * i zachowuje ostatnie zatwierdzenie do czasu następnego.
+ */
+export type Timesheet = Prisma.TimesheetModel
+/**
+ * Model OutboxEvent
+ * Zdarzenie TimoTime czekające na wysyłkę do kanału zdarzeń MonoriseCore (`publishProductEvents`, ADR-0105).
+ * Zapisywane w tej samej transakcji co zmiana miesiąca; koperta jest niezmienna.
+ */
+export type OutboxEvent = Prisma.OutboxEventModel
