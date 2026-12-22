@@ -57,7 +57,7 @@ Zmiana schematu: edytuj `packages/db/prisma/schema.prisma`, wygeneruj migrację 
 
 ### Jak serwer TimoTime sprawdza uprawnienia
 
-Serwer TimoTime pobiera w MonoriseCore token maszynowy OAuth 2.1 (`grant_type=client_credentials`, poufny klient `timotime-web`, zakresy `core:permissions.read core:directory.read core:events.read core:notifications.send`, pamięć podręczna do 30 sekund przed wygaśnięciem) i przez `@monorise-team/sdk` odczytuje migawkę uprawnień (`GET /core/v1/products/timotime/permission-snapshot`), katalog firm i pracowników oraz zleca powiadomienia e-mail. Identyfikatory firmy (`org_id`), konta (`sub`) oraz wersja uprawnień (`authz_rev`) pochodzą wyłącznie ze zweryfikowanego tokenu lub sesji użytkownika.
+Serwer TimoTime pobiera w MonoriseCore token maszynowy OAuth 2.1 (`grant_type=client_credentials`, poufny klient `timotime-web`, zakresy `core:permissions.read core:directory.read core:events.read core:events.publish core:notifications.send core:audit.write`, pamięć podręczna do 30 sekund przed wygaśnięciem) i przez `@monorise-team/sdk` odczytuje migawkę uprawnień (`GET /core/v1/products/timotime/permission-snapshot`), katalog firm i pracowników oraz zleca powiadomienia e-mail. Identyfikatory firmy (`org_id`), konta (`sub`) oraz wersja uprawnień (`authz_rev`) pochodzą wyłącznie ze zweryfikowanego tokenu lub sesji użytkownika.
 
 Migawki trzyma jedna pamięć podręczna `createPermissionCache` z `@monorise-team/permissions` (maksymalnie 5 minut, odświeżana od razu po wzroście `authz_rev` w tokenie). Sprawdzanie uprawnień odbywa się w jednym miejscu (`apps/web/src/server/permissions.ts`):
 
@@ -132,6 +132,20 @@ Przykład: Jan, kierownik oddziału Kraków, otwiera raport za poprzedni tydzie�
 - `GET /api/v1/me` ma w `capabilities` także `hasTaskTime` (firma ma już sumy z KivoTasks), `viewReconciliation` i `exportReconciliation`.
 
 W przeglądarce widok „Mój czas” pokazuje dzienną sumę czasu na zadaniach obok każdego dnia (gdy `hasTaskTime` jest włączone), a zakładka „Raport” (`#raporty`, skrót `g r`, link `/?period=<okres>#raporty`, widoczna przy `viewReconciliation` i `hasTaskTime`) pozwala przełączać tygodnie i miesiące, rozwijać dni osób z oznaczeniami oraz pobierać plik CSV. Ustawienia wyglądu oraz cotygodniowe lub comiesięczne e-maile z linkiem do raportu są zebrane w jednej zakładce „Ustawienia” (`#ustawienia`, skrót `g o`; sekcje `#ustawienia/wyglad` i `#ustawienia/e-mail-z-raportem`, stary adres `#wyglad` i skrót `g w` dalej otwierają wygląd).
+
+### Miesiąc czasu pracy (K-11, ADR-0122)
+
+Przykład: Anna zgłasza brakujący wpis z 12 listopada od 8:00 do 16:00. Jan, kierownik oddziału Kraków, przyjmuje poprawkę i w grudniu zatwierdza listopad całego oddziału. HiraHR dostaje dni i sumy każdej osoby. Serwer API:
+
+- `GET /api/v1/time/months/2026-11`: własny miesiąc dzień po dniu (czas pracy, norma, nadgodziny, godziny nocne, dni wolne, nieobecności), wpisy i poprawki,
+- `POST /api/v1/time/corrections` i `POST /api/v1/time/corrections/{id}/withdraw`: zgłoszenie i wycofanie poprawki własnego zakończonego wpisu, do 12 miesięcy wstecz,
+- `GET /api/v1/team/months/2026-11` i `GET …/employees/{id}`: miesiąc osób w zakresie `timotime.entries.approve` z przeszkodami w zatwierdzeniu,
+- `POST /api/v1/team/corrections/{id}/decision`: przyjęcie albo odrzucenie poprawki,
+- `POST /api/v1/team/months/2026-11/approve`: zatwierdzenie jednej osoby albo wielu naraz; zamyka wpisy miesiąca,
+- `POST …/employees/{id}/reopen`: ponowne otwarcie z powodem, który trafia do dziennika firmy w Core,
+- `GET /api/v1/team/months/2026-11/csv?rows=SUMMARY|DAYS`: plik dla firm bez HiraHR, wymaga też `timotime.reports.export`.
+
+Zdarzenia do Core wychodzą ze skrzynki nadawczej, a ponawianie w tle ustawia `TIMOTIME_OUTBOX_INTERVAL_MS`. Zasady liczenia i zapisu: [`docs/agents/timesheets.md`](docs/agents/timesheets.md).
 
 ## Rejestracja uprawnień w MonoriseCore
 

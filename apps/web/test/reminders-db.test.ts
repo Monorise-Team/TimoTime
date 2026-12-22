@@ -13,6 +13,7 @@ import { resetMachineCoreTokenCache, setCoreRetryForTests } from "@/server/core"
 import {
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
   CORE_AUDIT_WRITE_SCOPE,
   CORE_NOTIFICATIONS_SEND_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
@@ -28,6 +29,9 @@ import {
   type CapturedNotificationRequest,
   type FakeRemindersOrganizationConfig,
 } from "./helpers/fake-core-reminders";
+import { dbWithOwnFeedCursor } from "./helpers/own-feed-cursor";
+
+const feedDb = () => dbWithOwnFeedCursor("core-reminders-test");
 
 const FAKE_CORE_URL = "http://core.reminders-db.test";
 const APP_URL = "http://timo-time.localhost:3300";
@@ -100,7 +104,7 @@ async function seedSession(organizationId: string, accountId: string): Promise<s
 }
 
 async function resetEventCursor(): Promise<void> {
-  await getDb().eventFeedCursor.upsert({
+  await feedDb().eventFeedCursor.upsert({
     where: { id: "core" },
     create: { id: "core", sequence: "0" },
     update: { sequence: "0" },
@@ -143,6 +147,7 @@ beforeAll(async () => {
           CORE_PERMISSIONS_READ_SCOPE,
           CORE_DIRECTORY_READ_SCOPE,
           CORE_EVENTS_READ_SCOPE,
+          CORE_EVENTS_PUBLISH_SCOPE,
           CORE_NOTIFICATIONS_SEND_SCOPE,
           CORE_AUDIT_WRITE_SCOPE,
         ],
@@ -476,7 +481,7 @@ describe("zadanie przypomnień o czasie pracy z bazą PostgreSQL (RLS)", () => {
     const event = acme.emitCalendarUpdated(2026);
     trackedEventIds.add(event.id);
 
-    const poller = createCoreEventPoller({ db: getDb() });
+    const poller = createCoreEventPoller({ db: feedDb() });
     const feedResult = await poller.runOnce();
     expect(feedResult).toMatchObject({ processed: 1, duplicate: 0, ignored: 0, caughtUp: true });
 

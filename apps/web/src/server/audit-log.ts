@@ -14,7 +14,10 @@ export interface AuditEntryInput {
   readonly resourceType: string;
   readonly resourceId: string;
   readonly actorAccountId: string;
-  /** Tylko okres, rodzaj zakresu i liczby: bez danych z raportu i bez nazwisk. */
+  /**
+   * Tylko okres, rodzaj zakresu i liczby: bez danych z raportu i bez nazwisk. Wyjątkiem jest powód ponownego
+   * otwarcia miesiąca, który ma być w dzienniku firmy (ADR-0122).
+   */
   readonly metadata: Readonly<Record<string, string | number | boolean | null>>;
 }
 
@@ -22,6 +25,8 @@ export interface AuditEntryOptions {
   core?: Pick<CoreClient, "createProductAuditEntry">;
   timeoutMs?: number;
   warn?: (message: string) => void;
+  /** Bez wpisu w dzienniku czynność ma się nie udać: awaria Core rzuca błąd zamiast ostrzeżenia. */
+  required?: boolean;
 }
 
 function describeAuditError(error: unknown): string {
@@ -35,7 +40,7 @@ function describeAuditError(error: unknown): string {
 /**
  * Wpis TimoTime we wspólnym dzienniku zdarzeń firmy w Core (ADR-0105), widoczny w Portalu. Każde wywołanie
  * to osobny wpis (własny `Idempotency-Key`), bo dwa pobrania tego samego raportu to dwa zdarzenia.
- * Nigdy nie rzuca wyjątku: awaria Core nie blokuje pobrania pliku.
+ * Awaria Core nie blokuje pobrania pliku, więc wyjątek rzuca tylko z opcją `required`.
  */
 export async function recordAuditEntry(input: AuditEntryInput, options: AuditEntryOptions = {}): Promise<void> {
   const core = options.core ?? getMachineCoreClient();
@@ -54,6 +59,7 @@ export async function recordAuditEntry(input: AuditEntryInput, options: AuditEnt
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_AUDIT_TIMEOUT_MS),
     });
   } catch (error) {
+    if (options.required) throw error;
     warn(
       `[timotime.audit] Nie udało się zapisać wpisu ${input.action} w dzienniku Core (${describeAuditError(error)}).`,
     );

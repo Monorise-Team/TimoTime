@@ -1,6 +1,7 @@
 /**
- * Punkt startowy serwera Next.js: w środowisku Node.js uruchamia cykliczne odpytywanie kanału zdarzeń Core
- * oraz zadania przypomnień o czasie pracy i e-maili z raportem obecności i czasu na zadaniach.
+ * Punkt startowy serwera Next.js: w środowisku Node.js uruchamia cykliczne odpytywanie kanału zdarzeń Core,
+ * zadania przypomnień o czasie pracy i e-maili z raportem obecności i czasu na zadaniach oraz ponawianie wysyłki
+ * zdarzeń TimoTime do Core (K-11).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -10,5 +11,7 @@ export async function register() {
     startRemindersPolling();
     const { startReportEmailsPolling } = await import("./server/report-email");
     startReportEmailsPolling();
+    const { startOutboxPolling } = await import("./server/outbox");
+    startOutboxPolling();
   }
 }

@@ -11,10 +11,12 @@ export const CORE_PERMISSIONS_REGISTER_SCOPE = "core:permissions.register";
 export const CORE_PERMISSIONS_READ_SCOPE = "core:permissions.read";
 export const CORE_DIRECTORY_READ_SCOPE = "core:directory.read";
 export const CORE_EVENTS_READ_SCOPE = "core:events.read";
+/** Wysyłka zdarzeń TimoTime, np. zatwierdzonego miesiąca (ADR-0105, ADR-0122). */
+export const CORE_EVENTS_PUBLISH_SCOPE = "core:events.publish";
 export const CORE_NOTIFICATIONS_SEND_SCOPE = "core:notifications.send";
 /** Wpisy w dzienniku Core, np. pobranie raportu obecności w CSV (ADR-0105, ADR-0115). */
 export const CORE_AUDIT_WRITE_SCOPE = "core:audit.write";
-export const CORE_MACHINE_SCOPES = `${CORE_PERMISSIONS_READ_SCOPE} ${CORE_DIRECTORY_READ_SCOPE} ${CORE_EVENTS_READ_SCOPE} ${CORE_NOTIFICATIONS_SEND_SCOPE} ${CORE_AUDIT_WRITE_SCOPE}`;
+export const CORE_MACHINE_SCOPES = `${CORE_PERMISSIONS_READ_SCOPE} ${CORE_DIRECTORY_READ_SCOPE} ${CORE_EVENTS_READ_SCOPE} ${CORE_EVENTS_PUBLISH_SCOPE} ${CORE_NOTIFICATIONS_SEND_SCOPE} ${CORE_AUDIT_WRITE_SCOPE}`;
 
 export const DEFAULT_TOKEN_REFRESH_MARGIN_MS = 30_000;
 const DEFAULT_TOKEN_TTL_SECONDS = 300;

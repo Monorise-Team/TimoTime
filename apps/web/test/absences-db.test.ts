@@ -27,6 +27,7 @@ import { resetMachineCoreTokenCache, setCoreRetryForTests } from "@/server/core"
 import {
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
   CORE_AUDIT_WRITE_SCOPE,
   CORE_NOTIFICATIONS_SEND_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
@@ -44,6 +45,9 @@ import {
   type CapturedNotificationRequest,
   type FakeRemindersOrganizationConfig,
 } from "./helpers/fake-core-reminders";
+import { dbWithOwnFeedCursor } from "./helpers/own-feed-cursor";
+
+const feedDb = () => dbWithOwnFeedCursor("core-absences-test");
 
 const API = "http://time.localhost:3300";
 const BASE = `${API}/api/v1`;
@@ -176,7 +180,7 @@ async function readOrgAbsences(organizationId: string) {
 }
 
 async function resetCursor(): Promise<void> {
-  await getDb().eventFeedCursor.upsert({
+  await feedDb().eventFeedCursor.upsert({
     where: { id: "core" },
     create: { id: "core", sequence: "0" },
     update: { sequence: "0" },
@@ -226,6 +230,7 @@ beforeAll(async () => {
           CORE_PERMISSIONS_READ_SCOPE,
           CORE_DIRECTORY_READ_SCOPE,
           CORE_EVENTS_READ_SCOPE,
+          CORE_EVENTS_PUBLISH_SCOPE,
           CORE_NOTIFICATIONS_SEND_SCOPE,
           CORE_AUDIT_WRITE_SCOPE,
         ],
@@ -286,7 +291,7 @@ describe("integracja K-05: nieobecności z HiraHR w TimoTime (PostgreSQL z RLS +
   it("tworzy nieobecność po approved, aktualizuje przy wyższej wersji, usuwa po cancelled i ignoruje nieznane typy", async () => {
     const anna = acme.addEmployee({ firstName: "Anna", lastName: "Nowak", products: ["timotime"] });
     const absenceId = uuidv7();
-    const poller = createCoreEventPoller({ db: getDb() });
+    const poller = createCoreEventPoller({ db: feedDb() });
 
     // 1. approved (v1) -> zapisuje nieobecność w bazie
     appendAbsenceApproved({
@@ -371,7 +376,7 @@ describe("integracja K-05: nieobecności z HiraHR w TimoTime (PostgreSQL z RLS +
 
   it("obsługuje zdarzenia poza kolejnością i nie odtwarza odwołanej nieobecności po spóźnionym approved", async () => {
     const anna = acme.addEmployee({ firstName: "Anna", lastName: "Nowak", products: ["timotime"] });
-    const poller = createCoreEventPoller({ db: getDb() });
+    const poller = createCoreEventPoller({ db: feedDb() });
 
     // Przypadek A: cancelled (v2) dociera ZANIM dotrze approved (v1)
     const cancelledFirstId = uuidv7();
@@ -505,7 +510,7 @@ describe("integracja K-05: nieobecności z HiraHR w TimoTime (PostgreSQL z RLS +
       endDate: "2026-12-11",
       resourceVersion: 1,
     });
-    const poller = createCoreEventPoller({ db: getDb() });
+    const poller = createCoreEventPoller({ db: feedDb() });
     await poller.runOnce();
 
     const runner = createRemindersRunner({ db: getDb(), organizationIds: [acme.id] });
@@ -625,7 +630,7 @@ describe("integracja K-05: nieobecności z HiraHR w TimoTime (PostgreSQL z RLS +
       resourceVersion: 1,
     });
 
-    const poller = createCoreEventPoller({ db: getDb() });
+    const poller = createCoreEventPoller({ db: feedDb() });
     await poller.runOnce();
 
     const janToken = await acme.signUserToken(jan.accountId, { audience: API });

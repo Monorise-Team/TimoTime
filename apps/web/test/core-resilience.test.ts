@@ -25,6 +25,7 @@ import { DEFAULT_CORE_RETRY, resetMachineCoreTokenCache, setCoreRetryForTests } 
 import {
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
   CORE_AUDIT_WRITE_SCOPE,
   CORE_NOTIFICATIONS_SEND_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
@@ -168,6 +169,7 @@ beforeAll(async () => {
           CORE_PERMISSIONS_READ_SCOPE,
           CORE_DIRECTORY_READ_SCOPE,
           CORE_EVENTS_READ_SCOPE,
+          CORE_EVENTS_PUBLISH_SCOPE,
           CORE_NOTIFICATIONS_SEND_SCOPE,
           CORE_AUDIT_WRITE_SCOPE,
         ],
@@ -227,6 +229,8 @@ describe("odporność serwera TimoTime na krótkie awarie MonoriseCore", () => {
       hasTaskTime: false,
       viewReconciliation: false,
       exportReconciliation: false,
+      approveTime: false,
+      exportTimesheets: false,
     });
     expect(fakeCore.calls("permissionSnapshot")).toBe(2);
   });

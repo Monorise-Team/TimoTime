@@ -73,4 +73,9 @@ export const config = {
   get reportEmailsIntervalMs() {
     return parseIntervalMs(process.env.TIMOTIME_REPORT_EMAILS_INTERVAL_MS, DEFAULT_REMINDERS_INTERVAL_MS);
   },
+  /** Co ile ponawiać wysyłkę zdarzeń do Core w ms (0 wyłącza; domyślnie 5000 w development, 0 poza nim). */
+  get outboxIntervalMs() {
+    const fallback = process.env.NODE_ENV === "development" ? 5000 : 0;
+    return parseIntervalMs(process.env.TIMOTIME_OUTBOX_INTERVAL_MS, fallback);
+  },
 };
