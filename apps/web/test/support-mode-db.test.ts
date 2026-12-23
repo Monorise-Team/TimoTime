@@ -142,11 +142,12 @@ describe("tryb wsparcia w TimoTime", () => {
   });
 
   it("`/me` pokazuje firmę, termin i możliwości bez rejestracji czasu, zatwierdzania i plików", async () => {
-    const { grant, send } = await enterAsOperator();
+    const { entry, send } = await enterAsOperator();
     const { status, data } = await send("GET", "/me");
     expect(status).toBe(200);
-    // Token zna termin co do sekundy
-    const expiresAt = new Date(Math.floor(Date.parse(grant.expiresAt) / 1000) * 1000).toISOString();
+    // Zgoda trwa 48 godzin, ale jedno wejście kończy się po 12 godzinach. Token zna termin co do sekundy
+    const accessUntil = Date.parse(entry.enteredAt) + 12 * 60 * 60_000;
+    const expiresAt = new Date(Math.floor(accessUntil / 1000) * 1000).toISOString();
     expect(data).toMatchObject({
       account: { email: null },
       employee: { fullName: "Zespół Monorise" },

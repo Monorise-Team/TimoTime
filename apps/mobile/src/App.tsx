@@ -1,27 +1,28 @@
-import { createCoreClient, type Me as CoreMe } from "@monorise-team/sdk";
 import {
-  ApiError,
-  createAppSession,
-  createClient,
-  TIME_ENTRY_KIND_LABELS,
-  type TimeEntry,
-  type TimeEntryKind,
-} from "@timotime/client";
-import Constants from "expo-constants";
-import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { CORE_API, mobileSignIn } from "./auth";
-import { secureStore } from "./session";
-import { colors, gap, radius } from "./theme";
+  AppText,
+  Button,
+  Card,
+  Loading,
+  MobileThemeProvider,
+  Notice,
+  Screen,
+  SignInCard,
+  useMobileTheme,
+} from "@monorise-team/mobile/ui";
+import { createCoreClient, type Me as CoreMe } from "@monorise-team/sdk";
+import { productNames, productThemes } from "@monorise-team/tokens";
+import { ApiError, createClient, TIME_ENTRY_KIND_LABELS, type TimeEntry, type TimeEntryKind } from "@timotime/client";
+import { useCallback, useEffect, useState } from "react";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import { API_URL, CORE_API, session } from "./session";
+
+const client = createClient({ baseUrl: API_URL, getToken: () => session.accessToken() });
+const coreClient = createCoreClient({ baseUrl: CORE_API, getAccessToken: () => session.accessToken(CORE_API) });
 
 /** Aktualny czas do licznika. Wołane w obsłudze zdarzeń i w efektach, nigdy w renderze. */
 function readClock(): number {
   return Date.now();
 }
-
-const apiUrl = (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? "http://127.0.0.1:3300";
 
 const STATUS_ACTIONS: { kind: TimeEntryKind; label: string }[] = [
   { kind: "WORK", label: "Rozpocznij pracę" },
@@ -84,83 +85,30 @@ const profileHeader = (me: CoreMe): string => {
  * bieżący status, przyciski start/przerwa/stop i lista dzisiejszych wpisów.
  */
 export function App() {
-  const session = useMemo(() => createAppSession(mobileSignIn, secureStore), []);
-  const client = useMemo(() => createClient({ baseUrl: apiUrl, getToken: () => session.accessToken() }), [session]);
-  const coreClient = useMemo(
-    () => createCoreClient({ baseUrl: CORE_API, getAccessToken: () => session.accessToken(CORE_API) }),
-    [session],
-  );
   const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
     void session.isSignedIn().then(setSignedIn);
     return session.subscribe(setSignedIn);
-  }, [session]);
+  }, []);
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="light" />
-      <SafeAreaView style={styles.root}>
+    <MobileThemeProvider theme={productThemes.timotime}>
+      <Screen>
         {signedIn === undefined ? (
-          <Centered>
-            <ActivityIndicator color={colors.accent} />
-          </Centered>
+          <Loading />
         ) : signedIn ? (
-          <Tracker client={client} coreClient={coreClient} onSignOut={() => void session.signOut()} />
+          <Tracker onSignOut={() => void session.signOut()} />
         ) : (
-          <SignIn onSignIn={session.signIn} />
+          <SignInCard product={productNames.timotime} onSignIn={() => session.signIn()} />
         )}
-      </SafeAreaView>
-    </SafeAreaProvider>
+      </Screen>
+    </MobileThemeProvider>
   );
 }
 
-function Centered({ children }: { children: ReactNode }) {
-  return <View style={styles.centered}>{children}</View>;
-}
-
-function SignIn({ onSignIn }: { onSignIn: () => Promise<void> }) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function start() {
-    setBusy(true);
-    setError(null);
-    try {
-      await onSignIn();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Nie udało się zalogować.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <View style={[styles.card, styles.signIn]}>
-      <Text style={styles.title}>Zaloguj się do TimoTime</Text>
-      <Text style={styles.muted}>Logujesz się kontem Monorise, tym samym co w przeglądarce.</Text>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable
-        style={[styles.primary, busy ? styles.disabled : null]}
-        onPress={() => void start()}
-        disabled={busy}
-        accessibilityRole="button"
-      >
-        <Text style={styles.primaryText}>{busy ? "Logowanie…" : "Zaloguj się kontem Monorise"}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function Tracker({
-  client,
-  coreClient,
-  onSignOut,
-}: {
-  client: ReturnType<typeof createClient>;
-  coreClient: ReturnType<typeof createCoreClient>;
-  onSignOut: () => void;
-}) {
+function Tracker({ onSignOut }: { onSignOut: () => void }) {
+  const { colors, radius, gap } = useMobileTheme();
   const [me, setMe] = useState<CoreMe | null>(null);
   const [current, setCurrent] = useState<TimeEntry | null>(null);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -174,7 +122,7 @@ function Tracker({
     const { from, to } = localDayBounds(readClock());
     const [active, list] = await Promise.all([client.time.current(), client.time.entries({ from, to })]);
     return { active, entries: list.entries };
-  }, [client]);
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -226,7 +174,7 @@ function Tracker({
     return () => {
       cancelled = true;
     };
-  }, [coreClient, fetchTrackerData]);
+  }, [fetchTrackerData]);
 
   useEffect(() => {
     if (!current) return;
@@ -279,105 +227,91 @@ function Tracker({
   return (
     <View style={styles.fill}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>TIMOTIME</Text>
-          {me ? <Text style={styles.muted}>{profileHeader(me)}</Text> : null}
+        <View style={styles.person}>
+          <AppText variant="muted" style={styles.brand}>
+            TIMOTIME
+          </AppText>
+          {me ? <AppText variant="muted">{profileHeader(me)}</AppText> : null}
         </View>
-        <Pressable onPress={onSignOut} accessibilityRole="button">
-          <Text style={styles.muted}>Wyloguj</Text>
+        <Pressable onPress={onSignOut} accessibilityRole="button" hitSlop={12}>
+          <AppText variant="muted">Wyloguj</AppText>
         </Pressable>
       </View>
 
       {loading ? (
-        <Centered>
-          <ActivityIndicator color={colors.accent} />
-        </Centered>
+        <Loading />
       ) : accessDeniedMessage ? (
-        <View style={[styles.card, styles.accessDenied]}>
-          <Text style={styles.title}>Brak dostępu do TimoTime</Text>
-          <Text style={styles.muted}>{accessDeniedMessage}</Text>
-          <Pressable
-            style={styles.primary}
-            onPress={() => {
+        <Notice
+          title="Brak dostępu do TimoTime"
+          text={accessDeniedMessage}
+          action={{
+            label: "Spróbuj ponownie",
+            onPress: () => {
               setLoading(true);
               void load();
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryText}>Spróbuj ponownie</Text>
-          </Pressable>
-        </View>
+            },
+          }}
+        />
       ) : (
         <FlatList
           data={entries}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={{ padding: gap, gap: 8 }}
           ListHeaderComponent={
             <View style={styles.section}>
-              <View style={[styles.card, styles.statusCard]}>
-                <Text style={styles.muted}>Bieżący status</Text>
-                <Text style={styles.title}>{current ? TIME_ENTRY_KIND_LABELS[current.kind] : "Poza pracą"}</Text>
+              <Card>
+                <AppText variant="muted">Bieżący status</AppText>
+                <AppText variant="title">{current ? TIME_ENTRY_KIND_LABELS[current.kind] : "Poza pracą"}</AppText>
                 {current ? (
-                  <Text style={styles.muted}>
+                  <AppText variant="muted">
                     Od {formatClock(current.startedAt)} ({formatDuration(nowMs - new Date(current.startedAt).getTime())}
                     )
-                  </Text>
+                  </AppText>
                 ) : null}
                 <View style={styles.actions}>
-                  {STATUS_ACTIONS.map((action) => {
-                    const active = current?.kind === action.kind;
-                    return (
-                      <Pressable
-                        key={action.kind}
-                        style={[
-                          styles.actionButton,
-                          active ? styles.actionButtonActive : null,
-                          busy ? styles.disabled : null,
-                        ]}
-                        onPress={() => void startKind(action.kind)}
-                        disabled={busy}
-                        accessibilityRole="button"
-                      >
-                        <Text style={active ? styles.primaryText : styles.actionText}>{action.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                  <Pressable
-                    style={[styles.stopButton, busy || !current ? styles.disabled : null]}
-                    onPress={() => void stopEntry()}
+                  {STATUS_ACTIONS.map((action) => (
+                    <Button
+                      key={action.kind}
+                      label={action.label}
+                      variant={current?.kind === action.kind ? "primary" : "secondary"}
+                      disabled={busy}
+                      onPress={() => void startKind(action.kind)}
+                    />
+                  ))}
+                  <Button
+                    label="Zakończ"
+                    variant="danger"
                     disabled={busy || !current}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.stopText}>Zakończ</Text>
-                  </Pressable>
+                    onPress={() => void stopEntry()}
+                  />
                 </View>
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-              </View>
+                {error ? <AppText variant="error">{error}</AppText> : null}
+              </Card>
 
               <View style={styles.summaryRow}>
-                <Text style={styles.sectionTitle}>Dzisiaj</Text>
-                <Text style={styles.muted}>Suma pracy: {formatDuration(todayWorkMs)}</Text>
+                <AppText variant="heading">Dzisiaj</AppText>
+                <AppText variant="muted">Suma pracy: {formatDuration(todayWorkMs)}</AppText>
               </View>
             </View>
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Text style={styles.muted}>Brak wpisów z dzisiaj.</Text>
+              <AppText variant="muted">Brak wpisów z dzisiaj.</AppText>
             </View>
           }
           renderItem={({ item }) => {
             const startedBeforeToday = new Date(item.startedAt).getTime() < dayStartMs;
             const duration = durationWithinDayMs(item, nowMs, dayStartMs, nextDayStartMs);
             return (
-              <View style={[styles.row, styles.rowInline]}>
+              <View style={[styles.row, { backgroundColor: colors.card, borderRadius: radius.row }]}>
                 <View>
-                  <Text style={styles.rowTitle}>{TIME_ENTRY_KIND_LABELS[item.kind]}</Text>
-                  <Text style={styles.muted}>
+                  <AppText>{TIME_ENTRY_KIND_LABELS[item.kind]}</AppText>
+                  <AppText variant="muted">
                     {startedBeforeToday ? "00:00" : formatClock(item.startedAt)} do{" "}
                     {item.endedAt ? formatClock(item.endedAt) : "teraz"}
-                  </Text>
+                  </AppText>
                 </View>
-                <Text style={styles.rowTitle}>{formatDuration(duration)}</Text>
+                <AppText>{formatDuration(duration)}</AppText>
               </View>
             );
           }}
@@ -388,60 +322,27 @@ function Tracker({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#09090b" },
   fill: { flex: 1 },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  brand: { color: colors["text-secondary"], fontSize: 12, fontWeight: "600", letterSpacing: 1.5 },
-  card: {
-    backgroundColor: colors["bg-secondary"],
-    borderColor: colors["card-border"],
-    borderWidth: 1,
-    borderRadius: radius.card,
-  },
-  signIn: { margin: 16, marginTop: 80, padding: 20, gap: 12 },
-  accessDenied: { margin: 16, marginTop: 32, padding: 20, gap: 12 },
-  statusCard: { padding: 16, gap: 8 },
+  person: { flexShrink: 1 },
+  brand: { fontSize: 12, fontWeight: "600", letterSpacing: 1.5 },
   section: { gap: 12, marginBottom: 8 },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4 },
-  sectionTitle: { color: colors["text-primary"], fontSize: 16, fontWeight: "600" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-  actionButton: {
-    backgroundColor: colors["bg-tertiary"],
-    borderRadius: radius.control,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  actionButtonActive: { backgroundColor: colors.accent },
-  actionText: { color: colors["text-primary"], fontSize: 14, fontWeight: "500" },
-  stopButton: {
-    backgroundColor: colors.danger,
-    borderRadius: radius.control,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  stopText: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
-  disabled: { opacity: 0.45 },
-  list: { padding: gap, gap: 8 },
   row: {
-    backgroundColor: colors["bg-secondary"],
-    borderRadius: radius.row,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    gap: 2,
   },
-  rowInline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  rowTitle: { color: colors["text-primary"], fontSize: 15, fontWeight: "500" },
-  title: { color: colors["text-primary"], fontSize: 20, fontWeight: "600" },
-  muted: { color: colors["text-tertiary"], fontSize: 13 },
-  error: { color: colors.danger, fontSize: 14 },
   empty: { paddingVertical: 24, alignItems: "center" },
-  primary: { backgroundColor: colors.accent, borderRadius: 999, paddingVertical: 12, alignItems: "center" },
-  primaryText: { color: colors["accent-fg"], fontSize: 14, fontWeight: "600" },
 });
