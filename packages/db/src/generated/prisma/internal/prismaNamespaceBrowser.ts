@@ -62,6 +62,7 @@ export const ModelName = {
   TimeCorrection: 'TimeCorrection',
   Timesheet: 'Timesheet',
   PersonRemoval: 'PersonRemoval',
+  CompanyRemoval: 'CompanyRemoval',
   OutboxEvent: 'OutboxEvent'
 } as const
 
@@ -241,6 +242,15 @@ export const PersonRemovalScalarFieldEnum = {
 } as const
 
 export type PersonRemovalScalarFieldEnum = (typeof PersonRemovalScalarFieldEnum)[keyof typeof PersonRemovalScalarFieldEnum]
+
+
+export const CompanyRemovalScalarFieldEnum = {
+  organizationId: 'organizationId',
+  requestId: 'requestId',
+  createdAt: 'createdAt'
+} as const
+
+export type CompanyRemovalScalarFieldEnum = (typeof CompanyRemovalScalarFieldEnum)[keyof typeof CompanyRemovalScalarFieldEnum]
 
 
 export const OutboxEventScalarFieldEnum = {

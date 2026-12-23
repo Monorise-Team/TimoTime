@@ -82,6 +82,12 @@ export type Timesheet = Prisma.TimesheetModel
  */
 export type PersonRemoval = Prisma.PersonRemovalModel
 /**
+ * Model CompanyRemoval
+ * Znacznik firmy, której dane usunięto po końcu umowy (K-26, ADR-0120). Pozwala bazie usunąć wiersze firmy i zostaje,
+ * żeby spóźnione zdarzenia niczego nie odtworzyły.
+ */
+export type CompanyRemoval = Prisma.CompanyRemovalModel
+/**
  * Model OutboxEvent
  * Zdarzenie TimoTime czekające na wysyłkę do kanału zdarzeń MonoriseCore (`publishProductEvents`, ADR-0105).
  * Zapisywane w tej samej transakcji co zmiana miesiąca; koperta jest niezmienna.

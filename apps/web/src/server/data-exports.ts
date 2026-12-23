@@ -39,6 +39,7 @@ export const NOT_EXPORTED_MODELS: Readonly<Record<string, string>> = {
   EmployeeAbsence: "kopia z HiraHR, który eksportuje oryginał",
   TaskTimeDailyTotal: "kopia z KivoTasks, który eksportuje oryginał",
   PersonRemoval: "stan zleceń, które eksportuje Core",
+  CompanyRemoval: "znacznik firmy, której dane już usunięto",
 };
 
 export interface CollectOptions {

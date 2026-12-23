@@ -153,6 +153,10 @@ W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/z
 
 Gdy firma usunie w Core dane osoby, TimoTime od razu usuwa jej notatki, ustawienia i sesje. Ewidencję czasu pracy trzyma przez 10 lat, a potem usuwa ją sam i zgłasza to Core. Szczegóły: [`docs/agents/person-removals.md`](docs/agents/person-removals.md).
 
+### Dane całej firmy (K-26, ADR-0120)
+
+Na zlecenie Core TimoTime pakuje czas pracy firmy do [eksportu](docs/agents/data-exports.md), a 30 dni po końcu umowy [usuwa wszystkie jej dane](docs/agents/data-deletions.md) i to potwierdza.
+
 ## Rejestracja uprawnień w MonoriseCore
 
 TimoTime deklaruje w kodzie (`packages/contracts/src/permissions.ts`) swój manifest uprawnień (`TIMOTIME_PERMISSION_MANIFEST`) oraz gotowe role produktu (`TIMOTIME_ROLE_TEMPLATES`: Pracownik i Kierownik). Polecenie rejestracji pobiera w MonoriseCore token maszynowy OAuth 2.1 (`grant_type=client_credentials`, zakres `core:permissions.register`), po czym wysyła najpierw manifest na `PUT /core/v1/products/timotime/permissions`, a następnie szablony ról na `PUT /core/v1/products/timotime/role-templates`. Operacja jest idempotentna: ponowne uruchomienie bez zmian niczego nie modyfikuje.

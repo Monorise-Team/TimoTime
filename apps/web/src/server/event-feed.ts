@@ -8,7 +8,10 @@ import {
   kivotasksEmployeeDayResourceId,
   kivotasksEvents,
   type EventConsumer,
+  type EventEnvelope,
   type EventFeedPoller,
+  type EventHandler,
+  type EventHandlers,
   type FeedPage,
 } from "@monorise-team/events";
 import type { CoreClient } from "@monorise-team/sdk";
@@ -17,6 +20,7 @@ import { applyEventSyncScope, type Tx } from "@timotime/db";
 import { invalidateCompanyCalendarCache } from "./company-calendar";
 import { config } from "./config";
 import { getMachineCoreClient } from "./core";
+import { shouldSkipCompany, wakeDataDeletions } from "./data-deletions";
 import { wakeDataExports } from "./data-exports";
 import { getDb } from "./db";
 import { invalidatePermissionCache } from "./permissions";
@@ -38,6 +42,8 @@ const TIMOTIME_EVENT_CATALOG = defineEventCatalog([
   ...hirahrEvents.definitions,
   ...kivotasksEvents.definitions,
 ]);
+
+type TimoTimeEventHandlers = EventHandlers<typeof TIMOTIME_EVENT_CATALOG.definitions, EventFeedTx>;
 
 interface TaskTimeDailyTotalKey {
   organizationId_employeeId_workDate: { organizationId: string; employeeId: string; workDate: string };
@@ -193,6 +199,19 @@ function requireTaskTimeTxStores(tx: EventFeedTx): {
   return { $executeRaw: tx.$executeRaw.bind(tx), taskTimeDailyTotal: tx.taskTimeDailyTotal };
 }
 
+/** Spóźnione zdarzenie nie może odtworzyć danych firmy, które usunięto po końcu umowy (K-26, ADR-0120). */
+function skipRemovedCompanies(handlers: TimoTimeEventHandlers): TimoTimeEventHandlers {
+  const guarded = Object.entries(handlers).map(([type, handler]) => {
+    const run = handler as EventHandler<EventEnvelope, EventFeedTx>;
+    const guardedRun: typeof run = async (event, context) => {
+      if (await shouldSkipCompany(context.tx, event.organizationId)) return;
+      await run(event, context);
+    };
+    return [type, guardedRun];
+  });
+  return Object.fromEntries(guarded) as TimoTimeEventHandlers;
+}
+
 /**
  * Tworzy idempotentnego odbiorcę zdarzeń z kanału Core (`@monorise-team/events`):
  * - `organization.permissions.changed`: natychmiast unieważnia pamięć podręczną uprawnień,
@@ -203,7 +222,10 @@ function requireTaskTimeTxStores(tx: EventFeedTx): {
  * - `kivotasks.time_log.daily_total_changed` (K-10, ADR-0115): zapisuje dzienną sumę czasu osoby na zadaniach
  *   w `task_time_daily_totals`; wersja zasobu leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej,
  * - `organization.employee.anonymized` (K-26, ADR-0120): usuwa dane osoby i zapisuje zlecenie do potwierdzenia w Core,
- * - `organization.data_export.requested` (K-26, ADR-0120): tylko budzi pętlę eksportu, która odbiera zlecenie z Core.
+ * - `organization.data_export.requested` i `organization.data_deletion.requested` (K-26, ADR-0120): tylko budzą pętlę,
+ *   która odbiera zlecenie z Core.
+ *
+ * Zdarzenia firmy, której dane usunięto po końcu umowy, są pomijane (`skipRemovedCompanies`).
  */
 export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
   return createEventConsumer<EventFeedTx, typeof TIMOTIME_EVENT_CATALOG.definitions>({
@@ -246,7 +268,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
         return row?.resourceVersion ?? null;
       },
     },
-    handlers: {
+    handlers: skipRemovedCompanies({
       "organization.permissions.changed": async (event) => {
         if (event.organizationId) {
           trackOrganizationForReminders(event.organizationId);
@@ -282,6 +304,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
         );
       },
       "organization.data_export.requested": async () => wakeDataExports(),
+      "organization.data_deletion.requested": async () => wakeDataDeletions(),
       "hirahr.absence.approved": async (event, { tx, consumer }) => {
         if (!event.organizationId) {
           throw new Error("Zdarzenie hirahr.absence.approved wymaga organizationId");
@@ -411,7 +434,7 @@ export function createCoreEventConsumer(db: EventFeedDb): EventConsumer {
           update: { minutes, resourceVersion: event.resourceVersion },
         });
       },
-    },
+    }),
   });
 }
 
