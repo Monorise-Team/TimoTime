@@ -1,21 +1,19 @@
-import type { AppTokens, TokenStore } from "@timotime/client";
-import * as SecureStore from "expo-secure-store";
+import { createAppSession, createExpoSignIn, createSecureTokenStore } from "@monorise-team/mobile";
+import Constants from "expo-constants";
 
-/** Tokeny z Core w systemowym sejfie telefonu (Keychain na iOS, Keystore na Androidzie), ADR-0050. */
-const KEY = "timotime-mobile-tokens";
+const extra = Constants.expoConfig?.extra as
+  { apiUrl?: string; apiResource?: string; coreAuthUrl?: string; coreApiUrl?: string } | undefined;
 
-export const secureStore: TokenStore = {
-  async read() {
-    const raw = await SecureStore.getItemAsync(KEY);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as AppTokens;
-    } catch {
-      return null;
-    }
-  },
-  async write(tokens) {
-    if (tokens) await SecureStore.setItemAsync(KEY, JSON.stringify(tokens));
-    else await SecureStore.deleteItemAsync(KEY);
-  },
-};
+export const API_URL = extra?.apiUrl ?? "http://127.0.0.1:3300";
+export const CORE_API = extra?.coreApiUrl ?? "http://localhost:3200";
+
+/** Sesja telefonu: logowanie kontem Monorise, osobne tokeny dla API TimoTime i dla Core API. */
+export const session = createAppSession(
+  createExpoSignIn({
+    issuer: extra?.coreAuthUrl ?? "http://localhost:3100",
+    clientId: "timotime-mobile",
+    scheme: "timotime",
+    resources: [extra?.apiResource ?? "http://time.localhost:3300", CORE_API],
+  }),
+  createSecureTokenStore("timotime.refresh-token"),
+);

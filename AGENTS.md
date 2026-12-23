@@ -78,9 +78,9 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie (ADR-0095). Logowa
 | Gdzie                | Co                                                                                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `apps/web`           | Next.js (port 3300): `time.` (strona produktu, API `/api/v1`) i `timo-time.` (aplikacja); routing w `src/proxy.ts`, serwer w `src/server/` |
-| `apps/mobile`        | Expo (iOS, Android); własne ekrany, tokeny z `@monorise-team/tokens`, tokeny w `expo-secure-store`                                         |
+| `apps/mobile`        | Expo (iOS, Android); własne ekrany, a logowanie, sejf, motyw i elementy z `@monorise-team/mobile`                                          |
 | `packages/contracts` | schematy zod, typy API, manifest uprawnień (`definePermissions`) i gotowe role (`TIMOTIME_ROLE_TEMPLATES`)                                 |
-| `packages/client`    | typowany klient API (ciasteczko w przeglądarce, token na telefonie) i `createAppSession`                                                   |
+| `packages/client`    | typowany klient API (ciasteczko w przeglądarce, token na telefonie)                                                                        |
 | `packages/db`        | baza `timo_time`: schemat Prisma, migracje z RLS i indeksem jednego otwartego wpisu, `withUser`, `withTeamScope` i `withEventSync`         |
 
 ## Zasady kodu

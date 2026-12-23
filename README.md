@@ -5,9 +5,9 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie: start i stop prac
 | Część                                      | Co                                                                                                                              | Adres                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | [`apps/web`](apps/web)                     | Next.js: strona produktu i API `/api/v1`, a pod drugim adresem aplikacja w przeglądarce                                         | `time.monorise.studio`, `timo-time.monorise.studio` |
-| [`apps/mobile`](apps/mobile)               | Expo (iOS, Android)                                                                                                             | iOS, Android                                        |
+| [`apps/mobile`](apps/mobile)               | Expo (iOS, Android) z `@monorise-team/mobile`                                                                                   | iOS, Android                                        |
 | [`packages/contracts`](packages/contracts) | typy i schematy API, manifest uprawnień (`definePermissions`) i gotowe role produktu                                            |                                                     |
-| [`packages/client`](packages/client)       | typowany klient API dla przeglądarki i telefonu oraz zarządzanie sesją aplikacji mobilnej                                       |                                                     |
+| [`packages/client`](packages/client)       | typowany klient API dla przeglądarki i telefonu                                                                                 |                                                     |
 | [`packages/db`](packages/db)               | baza `timo_time`: schemat Prisma, migracje z RLS, indeks jednego otwartego wpisu, `withUser`, `withTeamScope` i `withEventSync` |                                                     |
 
 ## Uruchomienie lokalne
@@ -43,7 +43,11 @@ Logowanie: TimoTime korzysta z kont Monorise, więc obok musi działać Monorise
 pnpm dev:mobile         # Expo; adresy: EXPO_PUBLIC_TIMOTIME_API (domyślnie http://127.0.0.1:3300) i EXPO_PUBLIC_CORE_API_URL (http://localhost:3200)
 ```
 
-Logowanie na telefonie: przycisk „Zaloguj się kontem Monorise” otwiera ekran logowania Core w przeglądarce systemowej (PKCE, klient `timotime-mobile`) z prośbą o dostęp do obu zasobów (API TimoTime i Core API). Powrót działa przez `timotime://oauth/callback` (w Expo Go przez `exp://127.0.0.1:8081/--/oauth/callback`, dlatego Metro startuje z `--localhost`). Tokeny trafiają do systemowego sejfu (`expo-secure-store`), a dane osoby i firmy aplikacja pobiera bezpośrednio z Core API przez `@monorise-team/sdk` osobnym tokenem Core API.
+Logowanie na telefonie: przycisk „Zaloguj się kontem Monorise” otwiera ekran logowania Core w przeglądarce systemowej (PKCE, klient `timotime-mobile`) z prośbą o dostęp do obu zasobów (API TimoTime i Core API). Powrót działa przez `timotime://oauth/callback` (w Expo Go przez `exp://127.0.0.1:8081/--/oauth/callback`, dlatego Metro startuje z `--localhost`). Dane osoby i firmy aplikacja pobiera bezpośrednio z Core API przez `@monorise-team/sdk` osobnym tokenem Core API.
+
+Logowanie, sesja, systemowy sejf, motyw i podstawowe elementy ekranów pochodzą z `@monorise-team/mobile` (ADR-0124), wspólnego dla aplikacji Monorise; TimoTime podaje tylko adresy w `apps/mobile/src/session.ts`. W sejfie leży tylko token odświeżania, a logowanie zawsze pyta o konto, bo przeglądarka telefonu pamięta poprzednią osobę. Aplikacja startuje w motywie Gold, jasnym albo ciemnym jak w telefonie.
+
+Zbudowanie aplikacji w symulatorze iPhone'a (Xcode i CocoaPods): `pnpm exec expo prebuild --platform ios` w `apps/mobile`, a potem `pnpm exec expo run:ios`. Katalogi `ios/` i `android/` powstają z `app.config.ts` i nie trafiają do repozytorium.
 
 ### Baza danych
 
