@@ -49,6 +49,13 @@ Logowanie, sesja, systemowy sejf, motyw i podstawowe elementy ekranów pochodzą
 
 Zbudowanie aplikacji w symulatorze iPhone'a (Xcode i CocoaPods): `pnpm exec expo prebuild --platform ios` w `apps/mobile`, a potem `pnpm exec expo run:ios`. Katalogi `ios/` i `android/` powstają z `app.config.ts` i nie trafiają do repozytorium.
 
+Zbudowanie aplikacji na emulatorze Androida (Android Studio z SDK, a w terminalu `ANDROID_HOME` i `JAVA_HOME` z Android Studio). Polecenia `adb reverse` łączą emulator z lokalnymi serwerami i trzeba je powtórzyć po każdym jego uruchomieniu:
+
+```bash
+for port in 3100 3200 3300 8081; do adb reverse tcp:$port tcp:$port; done
+cd apps/mobile && pnpm exec expo run:android
+```
+
 ### Baza danych
 
 PostgreSQL z Prismą (ADR-0096), lokalnie w Dockerze na porcie 5435. Serwer łączy się rolą `timo_time_app`, którą zawsze obowiązuje RLS: własne wpisy czasu pracy widzi i zmienia tylko ich właściciel w swojej firmie (`withUser`, polityka `owner_isolation`, ADR-0037), a widok kierownika rozszerza wyłącznie odczyt (`SELECT`) do pracowników w zakresie uprawnień kierownika tej samej firmy (`withTeamScope`, polityki `team_read_isolation` na `time_entries` oraz `absences_team_read_isolation` na `employee_absences`). Wpisy zapisuje ich właściciel, a kierownik tylko przy przyjęciu poprawki. Zapisy nieobecności w `employee_absences` są dopuszczone tylko w transakcji synchronizacji zdarzeń (`withEventSync` / `applyEventSyncScope`, polityka `absences_event_sync_isolation`). Częściowy indeks unikalny na `ended_at IS NULL` gwarantuje w bazie najwyżej jeden otwarty wpis na osobę. Dzienne sumy czasu na zadaniach z KivoTasks (`task_time_daily_totals`, ADR-0115) mają te same zasady co nieobecności: zapis tylko w synchronizacji zdarzeń, odczyt w zakresie zespołu. Ustawienie e-maila z raportem (`report_email_subscriptions`) widzi i zmienia tylko jego właściciel, a harmonogram wysyłki działa w `withReportScheduler` (bez firmy i osoby, odczyt wszystkich ustawień i zapis wyłącznie okresu ostatniej wysyłki, pilnowany wyzwalaczem).
