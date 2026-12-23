@@ -42,7 +42,7 @@ import { getCompanyCalendarCache } from "./company-calendar";
 import { csvDocument, csvText, csvValue } from "./csv";
 import { getDb } from "./db";
 import { flushOutbox, TIMOTIME_EVENT_SOURCE, writeOutboxEnvelope } from "./outbox";
-import { assertPermissionScope, assertTimePermission, type GrantedScope } from "./permissions";
+import { assertPermissionScope, assertTeamReadScope, assertTimePermission, type GrantedScope } from "./permissions";
 import { parseLocalDate, type LocalDateString, type WorkSchedule } from "./reminders-rules";
 import {
   compareTeamEmployees,
@@ -316,15 +316,26 @@ export async function requireApprovalScope(caller: Caller): Promise<ApprovalScop
   };
 }
 
+/**
+ * Czyje miesiące osoba ogląda: zatwierdzająca te ze swojego zakresu, a operator w trybie wsparcia (ADR-0119) te
+ * z zakresu podglądu, bo zatwierdzać nie może.
+ */
+async function requireMonthsScope(caller: Caller): Promise<Pick<ApprovalScope, "scope" | "dbScope">> {
+  if (!caller.support) return requireApprovalScope(caller);
+  const scope = await assertTeamReadScope(caller);
+  return { scope, dbScope: await resolveTeamDbScope(caller.organizationId, scope) };
+}
+
 function isInScope(dbScope: TeamScope | null, employeeId: string): boolean {
   return dbScope?.type === "ALL" || (dbScope?.type === "EMPLOYEES" && dbScope.employeeIds.includes(employeeId));
 }
 
 /**
  * Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy, żeby kierownik działu nie zatwierdzał
- * sam siebie, a mała firma z jedną osobą zarządzającą się nie zablokowała.
+ * sam siebie, a mała firma z jedną osobą zarządzającą się nie zablokowała. Operator w trybie wsparcia nie decyduje nigdy.
  */
 export function canDecideFor(caller: Caller, scope: GrantedScope, employeeId: string): boolean {
+  if (caller.support) return false;
   return employeeId !== caller.employeeId || scope.type === "ORGANIZATION";
 }
 
@@ -384,7 +395,7 @@ export async function listTeamTimesheets(
   month: string,
   options: TimesheetOptions = {},
 ): Promise<TeamTimesheetList> {
-  const { scope, dbScope } = await requireApprovalScope(caller);
+  const { scope, dbScope } = await requireMonthsScope(caller);
   const { context, persons } = await loadTeamMonth(caller, dbScope, month, options.now ?? new Date());
   return {
     ...periodFields(context),
@@ -403,7 +414,7 @@ export async function getTeamTimesheet(
   employeeId: string,
   options: TimesheetOptions = {},
 ): Promise<Timesheet> {
-  const { scope, dbScope } = await requireApprovalScope(caller);
+  const { scope, dbScope } = await requireMonthsScope(caller);
   if (!isInScope(dbScope, employeeId)) throw new ApiFailure(404, "NOT_FOUND", PERSON_NOT_FOUND_MESSAGE);
   return loadTimesheet(caller, employeeId, month, canDecideFor(caller, scope, employeeId), options.now ?? new Date());
 }

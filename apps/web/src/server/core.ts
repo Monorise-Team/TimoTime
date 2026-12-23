@@ -1,7 +1,8 @@
 import "server-only";
+import type { SupportAccess } from "@monorise-team/auth";
 import type { Session } from "@monorise-team/auth/next";
 import { createCoreClient, type CoreClient, type CoreRetryConfig, type CoreRetryOption } from "@monorise-team/sdk";
-import type { Me } from "@timotime/contracts";
+import { TIMOTIME_PERMISSIONS, type Me } from "@timotime/contracts";
 import { ApiFailure } from "./api";
 import type { Caller } from "./auth";
 import { config } from "./config";
@@ -92,6 +93,7 @@ export async function getCurrentProfile(caller: Caller): Promise<Omit<Me, "capab
       "Aplikacja na telefon pobiera dane osoby i firmy bezpośrednio z Core API",
     );
   }
+  if (caller.support) return getSupportProfile(caller, caller.support);
   const core = createUserCoreClient(caller.session);
   const me = await core.getMe();
   const fullName = `${me.employee.firstName} ${me.employee.lastName}`.trim();
@@ -115,5 +117,30 @@ export async function getCurrentProfile(caller: Caller): Promise<Omit<Me, "capab
       products: me.apps.products,
       portal: me.apps.portal,
     },
+    support: null,
+  };
+}
+
+/**
+ * Profil operatora Monorise w trybie wsparcia (ADR-0119). Core API nie przyjmuje jego tokenu, więc nazwę firmy
+ * podaje katalog, a przełącznik aplikacji jest pusty: zgoda dotyczy tylko tej aplikacji.
+ */
+async function getSupportProfile(caller: Caller, support: SupportAccess): Promise<Omit<Me, "capabilities">> {
+  const organization = await getMachineCoreClient().getProductDirectoryOrganization({
+    path: { productKey: TIMOTIME_PERMISSIONS.product },
+    query: { organizationId: caller.organizationId },
+  });
+  return {
+    account: { id: caller.accountId, email: null },
+    employee: {
+      id: caller.employeeId,
+      firstName: "Zespół",
+      lastName: "Monorise",
+      fullName: "Zespół Monorise",
+      jobTitle: null,
+    },
+    organization: { id: organization.id, name: organization.name },
+    apps: { products: [], portal: false },
+    support: { expiresAt: support.expiresAt.toISOString() },
   };
 }

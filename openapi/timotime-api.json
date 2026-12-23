@@ -86,7 +86,7 @@
         ],
         "operationId": "getMe",
         "summary": "Zalogowana osoba, firma i możliwości w TimoTime",
-        "description": "Zwraca profil osoby, firmy i listę dostępnych aplikacji (`apps`, ADR-0118) pobrane z MonoriseCore (`GET /core/v1/me`) oraz pole `capabilities` wyliczone z migawki uprawnień produktu `timotime`. Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); aplikacja mobilna z tokenem Bearer otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API.",
+        "description": "Zwraca profil osoby, firmy i listę dostępnych aplikacji (`apps`, ADR-0118) pobrane z MonoriseCore (`GET /core/v1/me`) oraz pole `capabilities` wyliczone z migawki uprawnień produktu `timotime`. Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); aplikacja mobilna z tokenem Bearer otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API. Pole `support` ma tylko operator Monorise w trybie wsparcia (ADR-0119).",
         "security": [
           {
             "sessionCookie": []
@@ -2386,6 +2386,9 @@
           "approveTime": {
             "type": "boolean"
           },
+          "viewTeamMonths": {
+            "type": "boolean"
+          },
           "exportTimesheets": {
             "type": "boolean"
           }
@@ -2397,6 +2400,7 @@
           "viewReconciliation",
           "exportReconciliation",
           "approveTime",
+          "viewTeamMonths",
           "exportTimesheets"
         ]
       },
@@ -2653,7 +2657,10 @@
                 "type": "string"
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -2724,6 +2731,26 @@
               "portal"
             ]
           },
+          "support": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "expiresAt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
           }
@@ -2733,6 +2760,7 @@
           "employee",
           "organization",
           "apps",
+          "support",
           "capabilities"
         ]
       },

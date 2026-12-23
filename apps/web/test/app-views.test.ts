@@ -78,39 +78,45 @@ describe("rozpoznawanie widoku z fragmentu adresu (hash)", () => {
   });
 
   it("otwiera widok Miesiąc i rozpoznaje trasy własne, zespołu i pojedynczej osoby", () => {
-    expect(parseViewFromHash("#miesiac", { canViewTeam: false, canTrackOwn: true, canApproveTime: false })).toBe(
-      "month",
-    );
-    expect(parseViewFromHash("#miesiac/zespol", { canViewTeam: false, canTrackOwn: false, canApproveTime: true })).toBe(
+    expect(parseViewFromHash("#miesiac", { canViewTeam: false, canTrackOwn: true, canViewTeamMonths: false })).toBe(
       "month",
     );
     expect(
-      parseViewFromHash("#miesiac/zespol/emp-1", { canViewTeam: false, canTrackOwn: false, canApproveTime: true }),
+      parseViewFromHash("#miesiac/zespol", { canViewTeam: false, canTrackOwn: false, canViewTeamMonths: true }),
     ).toBe("month");
-    expect(parseViewFromHash("#miesiac", { canViewTeam: false, canTrackOwn: false, canApproveTime: false })).toBe(
+    expect(
+      parseViewFromHash("#miesiac/zespol/emp-1", { canViewTeam: false, canTrackOwn: false, canViewTeamMonths: true }),
+    ).toBe("month");
+    expect(parseViewFromHash("#miesiac", { canViewTeam: false, canTrackOwn: false, canViewTeamMonths: false })).toBe(
       "my-time",
     );
-    expect(parseViewFromHash("#miesiac-inne", { canViewTeam: false, canTrackOwn: true, canApproveTime: true })).toBe(
+    expect(parseViewFromHash("#miesiac-inne", { canViewTeam: false, canTrackOwn: true, canViewTeamMonths: true })).toBe(
       "my-time",
     );
-    expect(parseViewFromHash("", { canViewTeam: false, canTrackOwn: false, canApproveTime: true })).toBe("month");
+    expect(parseViewFromHash("", { canViewTeam: false, canTrackOwn: false, canViewTeamMonths: true })).toBe("month");
 
-    expect(parseMonthRouteFromHash("#miesiac", { canTrackOwn: true, canApproveTime: true })).toEqual({ kind: "mine" });
-    expect(parseMonthRouteFromHash("#miesiac/zespol", { canTrackOwn: true, canApproveTime: true })).toEqual({
+    expect(parseMonthRouteFromHash("#miesiac", { canTrackOwn: true, canViewTeamMonths: true })).toEqual({
+      kind: "mine",
+    });
+    expect(parseMonthRouteFromHash("#miesiac/zespol", { canTrackOwn: true, canViewTeamMonths: true })).toEqual({
       kind: "team",
     });
-    expect(parseMonthRouteFromHash("#miesiac/zespol", { canTrackOwn: true, canApproveTime: false })).toEqual({
+    expect(parseMonthRouteFromHash("#miesiac/zespol", { canTrackOwn: true, canViewTeamMonths: false })).toEqual({
       kind: "mine",
     });
-    expect(parseMonthRouteFromHash("#miesiac/zespol/AbC-123", { canTrackOwn: true, canApproveTime: false })).toEqual({
-      kind: "mine",
+    expect(parseMonthRouteFromHash("#miesiac/zespol/AbC-123", { canTrackOwn: true, canViewTeamMonths: false })).toEqual(
+      {
+        kind: "mine",
+      },
+    );
+    expect(parseMonthRouteFromHash("#miesiac", { canTrackOwn: false, canViewTeamMonths: true })).toEqual({
+      kind: "team",
     });
-    expect(parseMonthRouteFromHash("#miesiac", { canTrackOwn: false, canApproveTime: true })).toEqual({ kind: "team" });
-    expect(parseMonthRouteFromHash("#miesiac/zespol/AbC-123", { canTrackOwn: true, canApproveTime: true })).toEqual({
+    expect(parseMonthRouteFromHash("#miesiac/zespol/AbC-123", { canTrackOwn: true, canViewTeamMonths: true })).toEqual({
       kind: "person",
       employeeId: "AbC-123",
     });
-    expect(parseMonthRouteFromHash(monthPersonHash("emp 1"), { canTrackOwn: true, canApproveTime: true })).toEqual({
+    expect(parseMonthRouteFromHash(monthPersonHash("emp 1"), { canTrackOwn: true, canViewTeamMonths: true })).toEqual({
       kind: "person",
       employeeId: "emp 1",
     });

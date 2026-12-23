@@ -41,6 +41,8 @@ export interface TeamMonthProps {
   client: TimoTimeClient;
   month: string;
   isDefaultMonth: boolean;
+  /** Bez tego (tryb wsparcia, ADR-0119) lista jest tylko do odczytu. */
+  canApproveTime: boolean;
   canExport: boolean;
   refreshSignal: number;
   onPeriodLoaded: (nav: PeriodNavInfo) => void;
@@ -67,6 +69,7 @@ export function TeamMonth({
   client,
   month,
   isDefaultMonth,
+  canApproveTime,
   canExport,
   refreshSignal,
   onPeriodLoaded,
@@ -251,12 +254,14 @@ export function TeamMonth({
 
   if (!data) return null;
 
+  const showApproval = data.ended && canApproveTime;
+
   return (
     <div className="flex flex-col gap-4">
       {!data.ended ? (
         <Banner
           tone="accent"
-          message={`${formatMonthNameCapitalized(data.month)} jeszcze trwa. Zatwierdzisz go po ostatnim dniu miesiąca.`}
+          message={`${formatMonthNameCapitalized(data.month)} jeszcze trwa.${canApproveTime ? " Zatwierdzisz go po ostatnim dniu miesiąca." : ""}`}
         />
       ) : null}
 
@@ -281,7 +286,7 @@ export function TeamMonth({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          {data.ended ? (
+          {showApproval ? (
             <Button
               variant="primary"
               size="sm"
@@ -318,8 +323,12 @@ export function TeamMonth({
           {data.persons.length === 0 ? (
             <EmptyState
               icon={<CalendarDays aria-hidden />}
-              title="Brak osób w Twoim zakresie"
-              description="W tym miesiącu nie ma osób, których czas pracy możesz zatwierdzać."
+              title={canApproveTime ? "Brak osób w Twoim zakresie" : "Brak osób"}
+              description={
+                canApproveTime
+                  ? "W tym miesiącu nie ma osób, których czas pracy możesz zatwierdzać."
+                  : "W tym miesiącu nikt nie ma czasu pracy w TimoTime."
+              }
             />
           ) : (
             <div className="overflow-x-auto">
@@ -329,7 +338,7 @@ export function TeamMonth({
                 </caption>
                 <thead>
                   <tr className="border-b border-border-primary text-xs font-medium tracking-wide text-text-tertiary uppercase">
-                    {data.ended ? (
+                    {showApproval ? (
                       <th scope="col" className="w-10 py-2.5 pr-2 text-left">
                         <Checkbox
                           aria-label="Zaznacz wszystkie"
@@ -366,11 +375,11 @@ export function TeamMonth({
                   {data.persons.map((person) => {
                     const name = formatPersonLastFirst(person.employee);
                     const selectable = data.ended && canSelectForApproval(person);
-                    const blockers = formatTeamPersonBlockers(person);
+                    const blockers = formatTeamPersonBlockers(person, { canApproveTime });
 
                     return (
                       <tr key={person.employee.id} className="border-b border-border-secondary hover:bg-bg-hover/40">
-                        {data.ended ? (
+                        {showApproval ? (
                           <td className="py-2.5 pr-2">
                             <Checkbox
                               aria-label={`Zaznacz ${name}`}

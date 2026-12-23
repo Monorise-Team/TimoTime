@@ -311,6 +311,7 @@ describe("API: sesja, Core SDK, uprawnienia i walidacja", () => {
       viewReconciliation: false,
       exportReconciliation: false,
       approveTime: false,
+      viewTeamMonths: false,
       exportTimesheets: false,
     });
     expect(fakeCore.calls.permissionSnapshot).toBe(2);

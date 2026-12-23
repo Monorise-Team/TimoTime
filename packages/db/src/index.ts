@@ -21,6 +21,13 @@ export function createDb(connectionString: string): PrismaClient {
 export interface Actor {
   organizationId: string;
   accountId: string;
+  /** Tryb wsparcia (ADR-0119): baza odrzuca każdy zapis w transakcjach tej osoby. */
+  readOnly?: boolean;
+}
+
+/** Transakcja tylko do odczytu, gdy tak ma działać osoba. Wołane jako pierwsze polecenie transakcji. */
+async function applyAccessMode(tx: Pick<Tx, "$executeRaw">, actor: Actor): Promise<void> {
+  if (actor.readOnly) await tx.$executeRaw`SET TRANSACTION READ ONLY`;
 }
 
 /**
@@ -30,6 +37,7 @@ export interface Actor {
  */
 export async function withUser<T>(db: PrismaClient, actor: Actor, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.$transaction(async (tx) => {
+    await applyAccessMode(tx, actor);
     await tx.$executeRaw`SELECT set_config('app.organization_id', ${actor.organizationId}, true),
                                 set_config('app.account_id', ${actor.accountId}, true)`;
     return fn(tx);
@@ -71,6 +79,7 @@ export async function withTeamScope<T>(
       : "";
 
   return db.$transaction(async (tx) => {
+    await applyAccessMode(tx, actor);
     await tx.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true),
                                 set_config('app.account_id', ${accountId}, true),
                                 set_config('app.team_scope', ${teamScope}, true),
@@ -215,6 +224,7 @@ async function applyEmployeeScope(tx: Pick<Tx, "$executeRaw">, actor: Actor, emp
   const organizationId = assertUuid(actor.organizationId, "actor.organizationId");
   const accountId = assertUuid(actor.accountId, "actor.accountId");
   const validEmployeeId = assertUuid(employeeId, "employeeId");
+  await applyAccessMode(tx, actor);
   await tx.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true),
                               set_config('app.account_id', ${accountId}, true),
                               set_config('app.team_scope', '', true),

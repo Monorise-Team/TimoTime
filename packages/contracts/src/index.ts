@@ -85,6 +85,8 @@ export const Capabilities = z.object({
   exportReconciliation: z.boolean(),
   /** Osoba ma `timotime.entries.approve`: rozpatruje poprawki i zatwierdza miesiące (K-11, ADR-0122). */
   approveTime: z.boolean(),
+  /** Osoba ogląda miesiące zespołu: zatwierdza je (`approveTime`) albo to operator w trybie wsparcia (ADR-0119). */
+  viewTeamMonths: z.boolean(),
   /** Osoba ma też `timotime.reports.export` (plik CSV z miesiącem zespołu). */
   exportTimesheets: z.boolean(),
 });
@@ -93,7 +95,8 @@ export type Capabilities = z.infer<typeof Capabilities>;
 export const Me = z.object({
   account: z.object({
     id: z.string(),
-    email: z.string(),
+    /** `null` w trybie wsparcia: operator nie ma konta w firmie. */
+    email: z.string().nullable(),
   }),
   employee: z.object({
     id: z.string(),
@@ -111,6 +114,8 @@ export const Me = z.object({
     products: z.array(z.string()),
     portal: z.boolean(),
   }),
+  /** Tryb wsparcia (ADR-0119): operator Monorise ogląda dane firmy do końca zgody Ownera. Dla osób z firmy `null`. */
+  support: z.object({ expiresAt: z.iso.datetime() }).nullable(),
   capabilities: Capabilities,
 });
 export type Me = z.infer<typeof Me>;

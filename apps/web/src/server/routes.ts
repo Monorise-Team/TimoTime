@@ -238,7 +238,8 @@ export const ROUTES = {
       "Zwraca profil osoby, firmy i listę dostępnych aplikacji (`apps`, ADR-0118) pobrane z MonoriseCore " +
       "(`GET /core/v1/me`) oraz pole `capabilities` wyliczone z migawki uprawnień produktu `timotime`. " +
       "Dostępne wyłącznie przez sesję BFF przeglądarki (ciasteczko); aplikacja mobilna z tokenem Bearer " +
-      "otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API.",
+      "otrzymuje `403 PERMISSION_DENIED`, bo pobiera profil bezpośrednio z Core API. Pole `support` ma tylko " +
+      "operator Monorise w trybie wsparcia (ADR-0119).",
     auth: "session",
     successStatus: 200,
     envelope: true,

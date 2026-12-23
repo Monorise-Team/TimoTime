@@ -44,6 +44,8 @@ import {
 export interface ReportsViewProps {
   client: TimoTimeClient;
   canExport: boolean;
+  /** Czy pokazać odsyłacz do ustawienia e-maila z raportem (nie w trybie wsparcia). */
+  canSetReportEmail: boolean;
   initialPeriod: string | null;
   onUnauthorized: () => void;
   /** Zwiększany przez paletę poleceń („Odśwież”), aby przeładować dane raportu. */
@@ -68,7 +70,14 @@ const FLAG_ICONS: Record<ReconciliationFlag, ReactNode> = {
 };
 
 /** Widok „Raport”: obecność a czas na zadaniach (tydzień lub miesiąc) oraz eksport CSV. */
-export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, refreshSignal }: ReportsViewProps) {
+export function ReportsView({
+  client,
+  canExport,
+  canSetReportEmail,
+  initialPeriod,
+  onUnauthorized,
+  refreshSignal,
+}: ReportsViewProps) {
   const tableHeadingId = useId();
 
   const [requestedPeriod, setRequestedPeriod] = useState<string | undefined>(initialPeriod ?? undefined);
@@ -360,16 +369,18 @@ export function ReportsView({ client, canExport, initialPeriod, onUnauthorized, 
         </div>
       </Card>
 
-      <p className="text-sm text-text-secondary">
-        Raport może też przychodzić e-mailem. Ustawisz to w{" "}
-        <a
-          href={SETTINGS_SECTION_HASHES["report-email"]}
-          className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong"
-        >
-          Ustawieniach
-        </a>
-        .
-      </p>
+      {canSetReportEmail && (
+        <p className="text-sm text-text-secondary">
+          Raport może też przychodzić e-mailem. Ustawisz to w{" "}
+          <a
+            href={SETTINGS_SECTION_HASHES["report-email"]}
+            className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong"
+          >
+            Ustawieniach
+          </a>
+          .
+        </p>
+      )}
     </div>
   );
 }

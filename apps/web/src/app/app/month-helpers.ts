@@ -208,13 +208,17 @@ export function formatTimesheetBlockers(blockers: readonly TimesheetBlocker[], p
   return blockers.map((blocker) => formatBlockerLabel(blocker, pendingCorrections));
 }
 
-/** Lista opisów przeszkód osoby w tabeli zespołu (w tym brak prawa do zatwierdzenia). */
+/**
+ * Lista opisów przeszkód osoby w tabeli zespołu (w tym brak prawa do zatwierdzenia). W trybie wsparcia
+ * (`canApproveTime` równe `false`) operator nie zatwierdza nikogo, więc tego dopisku nie ma.
+ */
 export function formatTeamPersonBlockers(
   person: Pick<TeamTimesheet, "state" | "blockers" | "pendingCorrections" | "canDecide">,
+  { canApproveTime = true }: { canApproveTime?: boolean } = {},
 ): string[] {
   if (person.state === "APPROVED") return [];
   const labels = formatTimesheetBlockers(person.blockers, person.pendingCorrections);
-  if (!person.canDecide) {
+  if (canApproveTime && !person.canDecide) {
     labels.push("Zatwierdza inna osoba");
   }
   return labels;
