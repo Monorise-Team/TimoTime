@@ -230,6 +230,7 @@ describe("odporność serwera TimoTime na krótkie awarie MonoriseCore", () => {
       viewReconciliation: false,
       exportReconciliation: false,
       approveTime: false,
+      viewTeamMonths: false,
       exportTimesheets: false,
     });
     expect(fakeCore.calls("permissionSnapshot")).toBe(2);

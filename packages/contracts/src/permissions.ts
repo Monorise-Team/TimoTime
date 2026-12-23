@@ -3,15 +3,24 @@ import { definePermissions, type PermissionKeyOf } from "@monorise-team/permissi
 /**
  * Uprawnienia TimoTime deklarowane w kodzie produktu (ADR-0036, karta produktu TimoTime).
  * Manifest i gotowe role są rejestrowane w MonoriseCore poleceniem `pnpm permissions:register`.
+ *
+ * `support: true` dostaje operator Monorise, gdy Owner zgodzi się na dostęp serwisowy (ADR-0119): tylko odczyt,
+ * w zakresie całej firmy, bez pobierania plików.
  */
 export const TIMOTIME_PERMISSIONS = definePermissions("timotime", {
   "entries.read_own": "Odczyt własnych wpisów czasu pracy",
   "entries.write_own": "Rejestracja własnego czasu pracy",
-  "entries.read": "Podgląd wpisów czasu pracy pracowników w zakresie uprawnień",
+  "entries.read": {
+    description: "Podgląd wpisów czasu pracy pracowników w zakresie uprawnień",
+    support: true,
+  },
   "entries.approve": "Zatwierdzanie i odrzucanie poprawek wpisów czasu pracy",
   "leave.approve": "Zatwierdzanie i odrzucanie wniosków urlopowych",
   "reports.export": "Eksport raportów czasu pracy",
-  "reports.reconciliation": "Raport obecności i czasu na zadaniach w zakresie uprawnień",
+  "reports.reconciliation": {
+    description: "Raport obecności i czasu na zadaniach w zakresie uprawnień",
+    support: true,
+  },
 });
 
 export const TIMOTIME_PERMISSION_MANIFEST = TIMOTIME_PERMISSIONS.manifest;

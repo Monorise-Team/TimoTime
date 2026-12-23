@@ -15,7 +15,7 @@ import { MonthView } from "./MonthView";
 import { MyTimeView } from "./MyTimeView";
 import { ReportsView } from "./ReportsView";
 import { SettingsView } from "./SettingsView";
-import { LoadErrorView, LoadingView, NoAccessView, SignedOutView } from "./SignedOutView";
+import { LoadErrorView, LoadingView, NoAccessView, SignedOutView, SupportEndedView } from "./SignedOutView";
 import { TeamView } from "./TeamView";
 import { TimoTimeShell } from "./TimoTimeShell";
 import {
@@ -81,6 +81,8 @@ function TimeTrackerContent() {
   const signInHref = useMemo(() => buildSignInHref({ pathname: "/", search, hash }), [search, hash]);
 
   const [me, setMe] = useState<Me | null>(null);
+  // Zostaje po końcu sesji, żeby operator nie zobaczył zwykłego ekranu logowania
+  const [supportSession, setSupportSession] = useState(false);
   const [authState, setAuthState] = useState<"loading" | "signed-out" | "signed-in" | "error">("loading");
   const [authError, setAuthError] = useState<string | null>(null);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
@@ -118,7 +120,7 @@ function TimeTrackerContent() {
       let deniedMessage: string | null = null;
       const hasAnyAccess =
         profile.capabilities.viewTeam ||
-        profile.capabilities.approveTime ||
+        profile.capabilities.viewTeamMonths ||
         (profile.capabilities.viewReconciliation && profile.capabilities.hasTaskTime);
       if (!hasAnyAccess) {
         try {
@@ -201,6 +203,7 @@ function TimeTrackerContent() {
     try {
       const data = await fetchAll();
       setMe(data.profile);
+      setSupportSession(data.profile.support !== null);
       setAccessDeniedMessage(data.deniedMessage);
       setCurrent(data.active);
       setTodayEntries(data.todayEntries);
@@ -226,6 +229,7 @@ function TimeTrackerContent() {
     try {
       const data = await fetchAll();
       setMe(data.profile);
+      setSupportSession(data.profile.support !== null);
       setAccessDeniedMessage(data.deniedMessage);
       setCurrent(data.active);
       setTodayEntries(data.todayEntries);
@@ -251,6 +255,7 @@ function TimeTrackerContent() {
       (data) => {
         if (cancelled) return;
         setMe(data.profile);
+        setSupportSession(data.profile.support !== null);
         setAccessDeniedMessage(data.deniedMessage);
         setCurrent(data.active);
         setTodayEntries(data.todayEntries);
@@ -421,7 +426,7 @@ function TimeTrackerContent() {
   }
 
   if (authState === "signed-out") {
-    return <SignedOutView authError={authError} signInHref={signInHref} />;
+    return supportSession ? <SupportEndedView /> : <SignedOutView authError={authError} signInHref={signInHref} />;
   }
 
   if (authState === "error" || !me) {
@@ -430,13 +435,16 @@ function TimeTrackerContent() {
 
   const canTrackOwn = me.capabilities.trackOwnTime && !accessDeniedMessage;
   const canApproveTime = me.capabilities.approveTime;
-  const canViewMonth = canTrackOwn || canApproveTime;
+  const canViewTeamMonths = me.capabilities.viewTeamMonths;
+  const canViewMonth = canTrackOwn || canViewTeamMonths;
   const canExportTimesheets = canApproveTime && me.capabilities.exportTimesheets;
   const canViewTeam = me.capabilities.viewTeam;
   const canViewReports = me.capabilities.viewReconciliation && me.capabilities.hasTaskTime;
   const canExportReports = canViewReports && me.capabilities.exportReconciliation;
+  // E-mail z raportem ustawia sobie osoba z firmy, nie operator w trybie wsparcia
+  const canSetReportEmail = canViewReports && !me.support;
 
-  if (!canTrackOwn && !canApproveTime && !canViewTeam && !canViewReports) {
+  if (!canTrackOwn && !canViewTeamMonths && !canViewTeam && !canViewReports) {
     return (
       <NoAccessView
         me={me}
@@ -448,9 +456,9 @@ function TimeTrackerContent() {
     );
   }
 
-  const activeView = parseViewFromHash(hash, { canViewTeam, canViewReports, canTrackOwn, canApproveTime });
-  const activeSettingsSection = parseSettingsSectionFromHash(hash, { canViewReports });
-  const monthRoute = parseMonthRouteFromHash(hash, { canTrackOwn, canApproveTime });
+  const activeView = parseViewFromHash(hash, { canViewTeam, canViewReports, canTrackOwn, canViewTeamMonths });
+  const activeSettingsSection = parseSettingsSectionFromHash(hash, { canViewReports: canSetReportEmail });
+  const monthRoute = parseMonthRouteFromHash(hash, { canTrackOwn, canViewTeamMonths });
 
   return (
     <TimoTimeShell
@@ -458,6 +466,7 @@ function TimeTrackerContent() {
       personName={me.employee.fullName}
       accountEmail={me.account.email}
       apps={me.apps}
+      support={me.support}
       view={activeView}
       canTrackOwn={canTrackOwn}
       canViewMonth={canViewMonth}
@@ -478,7 +487,7 @@ function TimeTrackerContent() {
         <SettingsView
           client={client}
           section={activeSettingsSection}
-          canViewReports={canViewReports}
+          canViewReports={canSetReportEmail}
           onSectionChange={navigateToSettings}
           onUnauthorized={handleUnauthorized}
           refreshSignal={teamRefreshSignal}
@@ -489,6 +498,7 @@ function TimeTrackerContent() {
           route={monthRoute}
           initialMonth={initialMonth}
           canTrackOwn={canTrackOwn}
+          canViewTeamMonths={canViewTeamMonths}
           canApproveTime={canApproveTime}
           canExport={canExportTimesheets}
           onUnauthorized={handleUnauthorized}
@@ -500,6 +510,7 @@ function TimeTrackerContent() {
         <ReportsView
           client={client}
           canExport={canExportReports}
+          canSetReportEmail={canSetReportEmail}
           initialPeriod={reportPeriod}
           onUnauthorized={handleUnauthorized}
           refreshSignal={teamRefreshSignal}

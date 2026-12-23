@@ -147,7 +147,7 @@ Przykład: Anna zgłasza brakujący wpis z 12 listopada od 8:00 do 16:00. Jan, k
 
 Zdarzenia do Core wychodzą ze skrzynki nadawczej, a ponawianie w tle ustawia `TIMOTIME_OUTBOX_INTERVAL_MS`. Zasady liczenia i zapisu: [`docs/agents/timesheets.md`](docs/agents/timesheets.md).
 
-W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<id>`, parametr `?month=2026-11`, skrót `g c`, widoczny przy `trackOwnTime` albo `approveTime`) pokazuje dni i sumy w strefie firmy, pozwala zgłaszać i wycofywać poprawki wpisów, rozpatrywać zgłoszenia zespołu, zatwierdzać miesiące pojedynczo lub partiami, ponownie je otwierać z powodem oraz pobierać plik CSV.
+W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<id>`, parametr `?month=2026-11`, skrót `g c`, widoczny przy `trackOwnTime` albo `viewTeamMonths`) pokazuje dni i sumy w strefie firmy, pozwala zgłaszać i wycofywać poprawki wpisów, rozpatrywać zgłoszenia zespołu, zatwierdzać miesiące pojedynczo lub partiami, ponownie je otwierać z powodem oraz pobierać plik CSV.
 
 ### Usunięcie danych osoby (K-26, ADR-0120)
 
@@ -156,6 +156,10 @@ Gdy firma usunie w Core dane osoby, TimoTime od razu usuwa jej notatki, ustawien
 ### Dane całej firmy (K-26, ADR-0120)
 
 Na zlecenie Core TimoTime pakuje czas pracy firmy do [eksportu](docs/agents/data-exports.md), a 30 dni po końcu umowy [usuwa wszystkie jej dane](docs/agents/data-deletions.md) i to potwierdza.
+
+### Tryb wsparcia (ADR-0119)
+
+Gdy Owner zgodzi się na dostęp serwisowy, operator Monorise ogląda w TimoTime zespół, miesiące i raport firmy. Niczego nie zmienia i nie pobiera plików, a każdy obejrzany widok trafia do dziennika firmy. Szczegóły: [`docs/agents/support-mode.md`](docs/agents/support-mode.md).
 
 ## Rejestracja uprawnień w MonoriseCore
 

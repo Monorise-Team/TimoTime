@@ -1,5 +1,5 @@
 import "server-only";
-import { AuthError, AuthUnavailableError } from "@monorise-team/auth";
+import { AuthError, AuthUnavailableError, SupportModeError } from "@monorise-team/auth";
 import { PermissionError } from "@monorise-team/permissions";
 import {
   CoreApiError,
@@ -42,6 +42,15 @@ function respond(request: NextRequest, status: number, body: unknown, headers: R
   return NextResponse.json(body, { status, headers: responseHeaders });
 }
 
+/** Odmowa logowania jako błąd API. Tryb wsparcia (ADR-0119) ma własny powód, np. „pozwala tylko oglądać dane”. */
+export function authFailure(error: AuthError): ApiFailure {
+  if (error.code === "UNAUTHENTICATED") {
+    return new ApiFailure(error.statusCode, error.code, "Zaloguj się kontem Monorise");
+  }
+  const message = error instanceof SupportModeError ? error.message : "Żądanie spoza TimoTime";
+  return new ApiFailure(error.statusCode, error.code, message);
+}
+
 function toFailure(error: unknown): ApiFailure {
   if (error instanceof ApiFailure) return error;
   if (error instanceof ZodError) {
@@ -52,13 +61,7 @@ function toFailure(error: unknown): ApiFailure {
       error.issues.map((issue) => ({ field: issue.path.join(".") || undefined, message: issue.message })),
     );
   }
-  if (error instanceof AuthError) {
-    return new ApiFailure(
-      error.statusCode,
-      error.code,
-      error.code === "UNAUTHENTICATED" ? "Zaloguj się kontem Monorise" : "Żądanie spoza TimoTime",
-    );
-  }
+  if (error instanceof AuthError) return authFailure(error);
   if (error instanceof AuthUnavailableError) {
     return new ApiFailure(503, "INTERNAL_ERROR", "Logowanie Monorise jest chwilowo niedostępne");
   }

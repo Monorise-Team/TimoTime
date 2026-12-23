@@ -111,6 +111,8 @@ describe("pomocniki widoku miesiąca", () => {
         }),
       ),
     ).toEqual(["Trwający wpis", "2 poprawki czekają", "Zatwierdza inna osoba"]);
+    const seenByOperator = makeTeamPerson("person", { canDecide: false, blockers: ["OPEN_ENTRY"] });
+    expect(formatTeamPersonBlockers(seenByOperator, { canApproveTime: false })).toEqual(["Trwający wpis"]);
 
     expect(formatTeamPersonBlockers(makeTeamPerson("approved", { state: "APPROVED", canDecide: false }))).toEqual([]);
     expect(formatApprovalOutcomeReason("ALREADY_APPROVED", [])).toBe("Miesiąc był już zatwierdzony");

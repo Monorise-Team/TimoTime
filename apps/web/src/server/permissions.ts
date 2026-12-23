@@ -69,18 +69,24 @@ export function canViewReconciliation(snapshot: PermissionSnapshot): boolean {
 /**
  * Wylicza możliwości widoczne w interfejsie (np. pokazanie zakładki Zespół) na podstawie migawki Core.
  * `hasTaskTime` zależy od danych firmy, nie od migawki, więc dopisuje je `getUserCapabilities`.
+ * Operator w trybie wsparcia (`support`, ADR-0119) ogląda miesiące zespołu bez prawa do zatwierdzania.
  */
-export function capabilitiesFromSnapshot(snapshot: PermissionSnapshot): Omit<Capabilities, "hasTaskTime"> {
+export function capabilitiesFromSnapshot(
+  snapshot: PermissionSnapshot,
+  { support = false }: { support?: boolean } = {},
+): Omit<Capabilities, "hasTaskTime"> {
   const viewReconciliation = canViewReconciliation(snapshot);
+  const viewTeam = scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read"]).type !== "NONE";
   const approveTime = scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.approve"]).type !== "NONE";
   return {
     trackOwnTime:
       can(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read_own"]) &&
       can(snapshot, TIMOTIME_PERMISSIONS.keys["entries.write_own"]),
-    viewTeam: scopeOf(snapshot, TIMOTIME_PERMISSIONS.keys["entries.read"]).type !== "NONE",
+    viewTeam,
     viewReconciliation,
     exportReconciliation: viewReconciliation && can(snapshot, TIMOTIME_PERMISSIONS.keys["reports.export"]),
     approveTime,
+    viewTeamMonths: approveTime || (support && viewTeam),
     exportTimesheets: approveTime && can(snapshot, TIMOTIME_PERMISSIONS.keys["reports.export"]),
   };
 }
@@ -94,7 +100,10 @@ export async function getUserCapabilities(
   hasTaskTime: (caller: Caller) => Promise<boolean>,
 ): Promise<Capabilities> {
   const snapshot = await getPermissionSnapshot(caller);
-  return { ...capabilitiesFromSnapshot(snapshot), hasTaskTime: await hasTaskTime(caller) };
+  return {
+    ...capabilitiesFromSnapshot(snapshot, { support: caller.support !== undefined }),
+    hasTaskTime: await hasTaskTime(caller),
+  };
 }
 
 /**

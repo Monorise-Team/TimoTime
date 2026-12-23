@@ -58,6 +58,18 @@ export function SignedOutView({
   );
 }
 
+/** Koniec trybu wsparcia (ADR-0119): operator nie loguje się tu własnym kontem, tylko wchodzi ponownie z MonoriseAdmin. */
+export function SupportEndedView() {
+  return (
+    <CenteredCardLayout>
+      <h1 className="font-display text-2xl font-semibold">Tryb wsparcia się skończył</h1>
+      <p className="text-sm leading-relaxed text-text-secondary">
+        Dane firmy nie są już dostępne. Jeśli zgoda nadal trwa, otwórz TimoTime ponownie z MonoriseAdmin.
+      </p>
+    </CenteredCardLayout>
+  );
+}
+
 /** Błąd połączenia albo wczytania aplikacji przed wyświetleniem widoku głównego. */
 export function LoadErrorView({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return (

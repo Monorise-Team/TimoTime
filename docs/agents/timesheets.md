@@ -35,7 +35,7 @@ Migracja `20261222200000_timesheets`. Zasad pilnuje baza, a nie tylko serwer:
 
 ## Serwer (`timesheets.ts`, `time-corrections.ts`, `outbox.ts`)
 
-- **Zakres:** wszystko w zespole wymaga `timotime.entries.approve`, a nie `timotime.entries.read`. Osoba spoza zakresu daje 404, a w zatwierdzaniu wielu osób `NOT_ALLOWED`. Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecideFor`).
+- **Zakres:** wszystko w zespole wymaga `timotime.entries.approve`, a nie `timotime.entries.read`. Wyjątkiem jest operator w trybie wsparcia, który miesiące tylko ogląda ([support-mode.md](support-mode.md)). Osoba spoza zakresu daje 404, a w zatwierdzaniu wielu osób `NOT_ALLOWED`. Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecideFor`).
 - **Przeszkody (`blockers`):** miesiąc trwa, osoba nie ma wymiaru pracy, ma trwający wpis albo czekającą poprawkę.
 - **Strefa firmy:** `requireTeamTimeZone` nie ma wartości zastępczej. Przy awarii Core miesiąca nie da się zatwierdzić, bo zła strefa zapisałaby złe granice.
 - **Poprawki:** najwyżej 12 miesięcy wstecz i bez czasu z przyszłości. Zgłoszenie zakłada, że pozostałe czekające poprawki zostaną przyjęte, a przyjęcie sprawdza nakładanie się z prawdziwymi wpisami.

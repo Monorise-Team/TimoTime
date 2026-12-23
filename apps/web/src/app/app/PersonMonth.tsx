@@ -31,6 +31,8 @@ export interface PersonMonthProps {
   client: TimoTimeClient;
   month: string;
   employeeId: string;
+  /** Bez tego (tryb wsparcia, ADR-0119) miesiąc jest tylko do odczytu. */
+  canApproveTime: boolean;
   isDefaultMonth: boolean;
   refreshSignal: number;
   onPeriodLoaded: (nav: PeriodNavInfo) => void;
@@ -43,6 +45,7 @@ export function PersonMonth({
   client,
   month,
   employeeId,
+  canApproveTime,
   isDefaultMonth,
   refreshSignal,
   onPeriodLoaded,
@@ -331,7 +334,11 @@ export function PersonMonth({
         <EmptyState
           icon={<UserX aria-hidden />}
           title="Nie znaleziono osoby"
-          description="Tej osoby nie ma w Twoim zakresie zatwierdzania czasu pracy."
+          description={
+            canApproveTime
+              ? "Tej osoby nie ma w Twoim zakresie zatwierdzania czasu pracy."
+              : "Tej osoby nie ma w TimoTime tej firmy."
+          }
           action={backLink}
         />
       </div>
@@ -372,7 +379,7 @@ export function PersonMonth({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {!data.canDecide ? (
+          {!canApproveTime ? null : !data.canDecide ? (
             <p className="text-sm text-text-secondary">{CANNOT_DECIDE_OWN_MONTH_MESSAGE}</p>
           ) : isApproved ? (
             <Button

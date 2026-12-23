@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimeEntryKind } from "@timotime/client";
+import type { Me, TimeEntryKind } from "@timotime/client";
 import {
   AppShell,
   AppSwitcher,
@@ -14,6 +14,7 @@ import {
   SidebarLink,
   SidebarNav,
   SidebarShell,
+  SupportBanner,
   cn,
   useCommandPalette,
   useHotkeys,
@@ -58,8 +59,11 @@ function switchAccount() {
 export interface TimoTimeShellProps {
   organizationName: string;
   personName: string;
-  accountEmail: string;
+  /** `null` w trybie wsparcia. */
+  accountEmail: string | null;
   apps: AppSwitcherApps;
+  /** Tryb wsparcia (ADR-0119): pasek z terminem, bez przełączania kont i aplikacji oraz ustawień osoby. */
+  support: Me["support"];
   view: AppView;
   canTrackOwn: boolean;
   canViewMonth: boolean;
@@ -87,6 +91,7 @@ export function TimoTimeShell({
   personName,
   accountEmail,
   apps,
+  support,
   view,
   canTrackOwn,
   canViewMonth,
@@ -105,32 +110,38 @@ export function TimoTimeShell({
   children,
 }: TimoTimeShellProps) {
   const palette = useCommandPalette();
+  const showMyTime = !support;
+  const showReportEmail = canViewReports && !support;
   const [helpOpen, setHelpOpen] = useState(false);
 
   const hotkeys = useMemo(
     () => [
-      { shortcut: "g m", handler: () => onNavigate("my-time") },
+      ...(showMyTime ? [{ shortcut: "g m", handler: () => onNavigate("my-time") }] : []),
       ...(canViewMonth ? [{ shortcut: "g c", handler: () => onNavigate("month") }] : []),
       ...(canViewTeam ? [{ shortcut: "g z", handler: () => onNavigate("team") }] : []),
       ...(canViewReports ? [{ shortcut: "g r", handler: () => onNavigate("reports") }] : []),
       { shortcut: "g o", handler: () => onNavigate("settings") },
       { shortcut: "g w", handler: () => onNavigateSettings("appearance") },
     ],
-    [canViewMonth, canViewReports, canViewTeam, onNavigate, onNavigateSettings],
+    [canViewMonth, canViewReports, canViewTeam, onNavigate, onNavigateSettings, showMyTime],
   );
 
   useHotkeys(hotkeys, { ignoreWhenModalOpen: true });
 
   const groups = useMemo<CommandPaletteGroup[]>(() => {
     const goItems: CommandPaletteItem[] = [
-      {
-        id: "go-my-time",
-        label: "Mój czas",
-        icon: <Clock size={16} aria-hidden />,
-        shortcut: "g m",
-        keywords: ["czas", "moj", "status", "wpisy", "zegar"],
-        onSelect: () => onNavigate("my-time"),
-      },
+      ...(showMyTime
+        ? [
+            {
+              id: "go-my-time",
+              label: "Mój czas",
+              icon: <Clock size={16} aria-hidden />,
+              shortcut: "g m",
+              keywords: ["czas", "moj", "status", "wpisy", "zegar"],
+              onSelect: () => onNavigate("my-time"),
+            },
+          ]
+        : []),
       ...(canViewMonth
         ? [
             {
@@ -175,7 +186,7 @@ export function TimoTimeShell({
         keywords: ["ustawienia", "opcje", "settings"],
         onSelect: () => onNavigate("settings"),
       },
-      ...getVisibleSettingsSections({ canViewReports }).map((section) => ({
+      ...getVisibleSettingsSections({ canViewReports: showReportEmail }).map((section) => ({
         id: `go-settings-${section.id}`,
         label: section.label,
         icon: section.id === "report-email" ? <Mail size={16} aria-hidden /> : <Palette size={16} aria-hidden />,
@@ -250,14 +261,18 @@ export function TimoTimeShell({
         disabled: busy,
         onSelect: onRefresh,
       },
-      {
-        id: "action-switch-account",
-        label: "Przełącz konto",
-        icon: <ArrowLeftRight size={16} aria-hidden />,
-        keywords: ["przelacz", "zmien", "konto", "inne konto", "switch", "account"],
-        disabled: busy,
-        onSelect: switchAccount,
-      },
+      ...(support
+        ? []
+        : [
+            {
+              id: "action-switch-account",
+              label: "Przełącz konto",
+              icon: <ArrowLeftRight size={16} aria-hidden />,
+              keywords: ["przelacz", "zmien", "konto", "inne konto", "switch", "account"],
+              disabled: busy,
+              onSelect: switchAccount,
+            },
+          ]),
       {
         id: "action-sign-out",
         label: "Wyloguj",
@@ -285,6 +300,9 @@ export function TimoTimeShell({
     onSignOut,
     onStart,
     onStop,
+    showMyTime,
+    showReportEmail,
+    support,
   ]);
 
   const shortcutCategories = useMemo<ShortcutHelpCategory[]>(
@@ -299,7 +317,7 @@ export function TimoTimeShell({
       {
         category: "Przejdź do",
         items: [
-          { label: "Mój czas", shortcut: "g m" },
+          ...(showMyTime ? [{ label: "Mój czas", shortcut: "g m" }] : []),
           ...(canViewMonth ? [{ label: "Miesiąc", shortcut: "g c" }] : []),
           ...(canViewTeam ? [{ label: "Zespół", shortcut: "g z" }] : []),
           ...(canViewReports ? [{ label: "Raport", shortcut: "g r" }] : []),
@@ -308,14 +326,14 @@ export function TimoTimeShell({
         ],
       },
     ],
-    [canViewMonth, canViewReports, canViewTeam],
+    [canViewMonth, canViewReports, canViewTeam, showMyTime],
   );
 
   return (
-    <AppShell>
+    <AppShell titleBar={support ? <SupportBanner expiresAt={support.expiresAt} /> : undefined}>
       <SidebarShell
         aria-label="Nawigacja TimoTime"
-        footer={<SidebarFooter view={view} busy={busy} onSignOut={onSignOut} />}
+        footer={<SidebarFooter view={view} busy={busy} canSwitchAccount={!support} onSignOut={onSignOut} />}
       >
         <SidebarHeader
           organizationName={organizationName}
@@ -324,12 +342,14 @@ export function TimoTimeShell({
           apps={apps}
         />
         <SidebarNav>
-          <SidebarLink
-            href={VIEW_HASHES["my-time"]}
-            icon={<Clock aria-hidden />}
-            label="Mój czas"
-            active={view === "my-time"}
-          />
+          {showMyTime ? (
+            <SidebarLink
+              href={VIEW_HASHES["my-time"]}
+              icon={<Clock aria-hidden />}
+              label="Mój czas"
+              active={view === "my-time"}
+            />
+          ) : null}
           {canViewMonth ? (
             <SidebarLink
               href={VIEW_HASHES.month}
@@ -379,18 +399,19 @@ function SidebarHeader({
 }: {
   organizationName: string;
   personName: string;
-  accountEmail: string;
+  accountEmail: string | null;
   apps: AppSwitcherApps;
 }) {
   const { collapsed } = useSidebar();
-  const switcher = (
-    <AppSwitcher
-      apps={apps}
-      current="timotime"
-      hrefFor={(app) => appSwitchHref(app, accountEmail, window.location.origin)}
-      className={collapsed ? undefined : "-my-1.5"}
-    />
-  );
+  const switcher =
+    accountEmail === null ? null : (
+      <AppSwitcher
+        apps={apps}
+        current="timotime"
+        hrefFor={(app) => appSwitchHref(app, accountEmail, window.location.origin)}
+        className={collapsed ? undefined : "-my-1.5"}
+      />
+    );
   if (collapsed) {
     return (
       <div className="flex flex-col items-center gap-2 pt-3 pb-2">
@@ -416,7 +437,17 @@ function SidebarHeader({
   );
 }
 
-function SidebarFooter({ view, busy, onSignOut }: { view: AppView; busy: boolean; onSignOut: () => void }) {
+function SidebarFooter({
+  view,
+  busy,
+  canSwitchAccount,
+  onSignOut,
+}: {
+  view: AppView;
+  busy: boolean;
+  canSwitchAccount: boolean;
+  onSignOut: () => void;
+}) {
   const { collapsed } = useSidebar();
   return (
     <div className={cn("flex w-full flex-col gap-1", collapsed && "items-center")}>
@@ -426,12 +457,14 @@ function SidebarFooter({ view, busy, onSignOut }: { view: AppView; busy: boolean
         label="Ustawienia"
         active={view === "settings"}
       />
-      <SidebarItem
-        icon={<ArrowLeftRight aria-hidden />}
-        label="Przełącz konto"
-        onClick={switchAccount}
-        disabled={busy}
-      />
+      {canSwitchAccount ? (
+        <SidebarItem
+          icon={<ArrowLeftRight aria-hidden />}
+          label="Przełącz konto"
+          onClick={switchAccount}
+          disabled={busy}
+        />
+      ) : null}
       <SidebarItem icon={<LogOut aria-hidden />} label="Wyloguj" onClick={onSignOut} disabled={busy} />
       <SidebarCollapseButton />
     </div>

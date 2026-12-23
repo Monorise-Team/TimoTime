@@ -114,11 +114,11 @@ export function parseViewFromHash(
     canViewTeam: boolean;
     canViewReports?: boolean;
     canTrackOwn?: boolean;
-    canApproveTime?: boolean;
+    canViewTeamMonths?: boolean;
   },
 ): AppView {
   const normalized = hash.trim().toLowerCase();
-  const canViewMonth = (capabilities.canTrackOwn ?? true) || Boolean(capabilities.canApproveTime);
+  const canViewMonth = (capabilities.canTrackOwn ?? true) || Boolean(capabilities.canViewTeamMonths);
   if (
     normalized === VIEW_HASHES.settings ||
     normalized.startsWith(`${VIEW_HASHES.settings}/`) ||
@@ -134,7 +134,7 @@ export function parseViewFromHash(
   if (normalized === VIEW_HASHES["my-time"]) return "my-time";
   if (capabilities.canTrackOwn === false) {
     if (capabilities.canViewTeam) return "team";
-    if (capabilities.canApproveTime) return "month";
+    if (capabilities.canViewTeamMonths) return "month";
     if (capabilities.canViewReports) return "reports";
   }
   return "my-time";
@@ -145,13 +145,13 @@ const MONTH_TEAM_HASH_REGEX = /^#miesiac\/zespol\/?$/i;
 
 /**
  * Rozpoznaje podwidok zakładki „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<employeeId>`).
- * Bez `canApproveTime` zawsze zwraca własny miesiąc; bez `canTrackOwn` otwiera zespół.
+ * Bez `canViewTeamMonths` zawsze zwraca własny miesiąc; bez `canTrackOwn` otwiera zespół.
  */
 export function parseMonthRouteFromHash(
   hash: string,
-  capabilities: { canTrackOwn: boolean; canApproveTime: boolean },
+  capabilities: { canTrackOwn: boolean; canViewTeamMonths: boolean },
 ): MonthRoute {
-  if (!capabilities.canApproveTime) return { kind: "mine" };
+  if (!capabilities.canViewTeamMonths) return { kind: "mine" };
   const trimmed = hash.trim();
   const personMatch = MONTH_PERSON_HASH_REGEX.exec(trimmed);
   if (personMatch?.[1]) {

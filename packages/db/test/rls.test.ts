@@ -2,11 +2,14 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   createDb,
   uuidv7,
+  withCorrectionDecision,
   withEventSync,
   withReportScheduler,
   withTeamScope,
+  withTimesheetApproval,
   withUser,
   type Actor,
+  type Tx,
 } from "../src/index.js";
 
 // Rola aplikacji (timo_time_app): RLS obowiązuje ją zawsze. Lokalnie: pnpm db:up && pnpm db:migrate.
@@ -385,5 +388,26 @@ describe("RLS: ustawienia e-maila z raportem (report_email_subscriptions, ADR-01
     ).rejects.toThrow();
     expect(await withReportScheduler(db, (tx) => tx.taskTimeDailyTotal.count())).toBe(0);
     expect(await db.reportEmailSubscription.count()).toBe(0);
+  });
+});
+
+describe("tryb wsparcia (ADR-0119): baza odrzuca zapis osoby z `readOnly`", () => {
+  const operator: Actor = { organizationId: acme, accountId: uuidv7(), readOnly: true };
+  const ids = { correctionId: uuidv7(), employeeId: uuidv7() };
+
+  it.each<[string, <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>]>([
+    ["withUser", (fn) => withUser(db, operator, fn)],
+    ["withTeamScope", (fn) => withTeamScope(db, operator, { type: "ALL" }, fn)],
+    ["withCorrectionDecision", (fn) => withCorrectionDecision(db, operator, ids, fn)],
+    ["withTimesheetApproval", (fn) => withTimesheetApproval(db, operator, ids.employeeId, fn)],
+  ])("%s czyta, ale niczego nie zapisze", async (_name, run) => {
+    await expect(run((tx) => tx.timeEntry.count())).resolves.toBeGreaterThanOrEqual(0);
+    await expect(run((tx) => tx.timeEntry.create({ data: entry(operator) }))).rejects.toThrow(/read-only transaction/);
+    await expect(
+      run(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ WRITE`;
+        return tx.timeEntry.create({ data: entry(operator) });
+      }),
+    ).rejects.toThrow();
   });
 });

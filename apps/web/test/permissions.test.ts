@@ -212,6 +212,7 @@ describe("uprawnienia z migawki MonoriseCore i pamięć podręczna", () => {
       viewReconciliation: false,
       exportReconciliation: false,
       approveTime: false,
+      viewTeamMonths: false,
       exportTimesheets: false,
     });
   });
@@ -230,6 +231,7 @@ describe("uprawnienia z migawki MonoriseCore i pamięć podręczna", () => {
       viewReconciliation: false,
       exportReconciliation: false,
       approveTime: false,
+      viewTeamMonths: false,
       exportTimesheets: false,
     });
 

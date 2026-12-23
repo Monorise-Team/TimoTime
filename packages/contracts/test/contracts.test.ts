@@ -143,6 +143,7 @@ describe("schematy czasu pracy", () => {
       employee: { id: "emp-1", firstName: "Jan", lastName: "Nowak", fullName: "Jan Nowak", jobTitle: null },
       organization: { id: "org-1", name: "Acme" },
       apps: { products: ["timotime", "kivotasks"], portal: false },
+      support: null,
       capabilities: {
         trackOwnTime: true,
         viewTeam: true,
@@ -150,6 +151,7 @@ describe("schematy czasu pracy", () => {
         viewReconciliation: true,
         exportReconciliation: false,
         approveTime: false,
+        viewTeamMonths: false,
         exportTimesheets: false,
       },
     });
@@ -161,6 +163,7 @@ describe("schematy czasu pracy", () => {
       viewReconciliation: true,
       exportReconciliation: false,
       approveTime: false,
+      viewTeamMonths: false,
       exportTimesheets: false,
     });
 

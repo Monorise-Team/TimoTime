@@ -21,6 +21,7 @@ export interface MonthViewProps {
   route: MonthRoute;
   initialMonth: string | null;
   canTrackOwn: boolean;
+  canViewTeamMonths: boolean;
   canApproveTime: boolean;
   canExport: boolean;
   onUnauthorized: () => void;
@@ -34,6 +35,7 @@ export function MonthView({
   route,
   initialMonth,
   canTrackOwn,
+  canViewTeamMonths,
   canApproveTime,
   canExport,
   onUnauthorized,
@@ -93,7 +95,7 @@ export function MonthView({
   );
 
   const activeTab = route.kind === "mine" ? "mine" : "team";
-  const showTabs = canTrackOwn && canApproveTime;
+  const showTabs = canTrackOwn && canViewTeamMonths;
   const combinedRefreshSignal = refreshSignal + localRefresh;
   const navForCurrentMonth = periodNav?.month === selectedMonth ? periodNav : null;
 
@@ -156,6 +158,7 @@ export function MonthView({
           client={client}
           month={selectedMonth}
           employeeId={route.employeeId}
+          canApproveTime={canApproveTime}
           isDefaultMonth={usingDefaultMonth && !fallbackTried}
           refreshSignal={combinedRefreshSignal}
           onPeriodLoaded={handlePeriodLoaded}
@@ -168,6 +171,7 @@ export function MonthView({
           client={client}
           month={selectedMonth}
           isDefaultMonth={usingDefaultMonth && !fallbackTried}
+          canApproveTime={canApproveTime}
           canExport={canExport}
           refreshSignal={combinedRefreshSignal}
           onPeriodLoaded={handlePeriodLoaded}
