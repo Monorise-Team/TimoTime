@@ -22,6 +22,8 @@ export const DEFAULT_PERSON_REMOVALS_INTERVAL_MS = 15_000;
 
 /** Co ile domyślnie pytać Core o zlecone eksporty danych firmy (5 minut); zwykle budzi je zdarzenie. */
 export const DEFAULT_DATA_EXPORTS_INTERVAL_MS = 5 * 60_000;
+/** Co ile domyślnie pytać Core o zlecone usunięcia danych firm (5 minut); zwykle budzi je zdarzenie. */
+export const DEFAULT_DATA_DELETIONS_INTERVAL_MS = 5 * 60_000;
 
 /** Ustawienia serwera ze zmiennych środowiskowych (lokalnie `.env.local`, tworzy go `pnpm setup:env`). */
 export const config = {
@@ -91,5 +93,9 @@ export const config = {
   /** Co ile pytać Core o zlecone eksporty danych firmy w ms (K-26, ADR-0120); `0` wyłącza. */
   get dataExportsIntervalMs() {
     return parseIntervalMs(process.env.TIMOTIME_DATA_EXPORTS_INTERVAL_MS, DEFAULT_DATA_EXPORTS_INTERVAL_MS);
+  },
+  /** Co ile pytać Core o zlecone usunięcia danych firm w ms (K-26, ADR-0120); `0` wyłącza. */
+  get dataDeletionsIntervalMs() {
+    return parseIntervalMs(process.env.TIMOTIME_DATA_DELETIONS_INTERVAL_MS, DEFAULT_DATA_DELETIONS_INTERVAL_MS);
   },
 };

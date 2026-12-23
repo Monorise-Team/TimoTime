@@ -104,6 +104,7 @@ Ewidencja czasu pracy Monorise w przeglądarce i na telefonie (ADR-0095). Logowa
 - Miesiąc czasu pracy (K-11, ADR-0122): poprawki, zatwierdzanie i zdarzenia dla HiraHR (`timesheets.ts`, `time-corrections.ts`, `outbox.ts`, `TIMOTIME_OUTBOX_INTERVAL_MS`); przed zmianą przeczytaj [docs/agents/timesheets.md](docs/agents/timesheets.md).
 - Usunięcie danych osoby (K-26, ADR-0120, `person-removals.ts`, `TIMOTIME_PERSON_REMOVALS_INTERVAL_MS`): każda nowa tabela z danymi osoby musi się w nim znaleźć; zasady w [docs/agents/person-removals.md](docs/agents/person-removals.md).
 - Eksport danych firmy (K-26, ADR-0120, `data-exports.ts`, `TIMOTIME_DATA_EXPORTS_INTERVAL_MS`): nową tabelę dopisz do eksportu albo do `NOT_EXPORTED_MODELS`; zasady w [docs/agents/data-exports.md](docs/agents/data-exports.md).
+- Usunięcie danych firmy po końcu umowy (K-26, ADR-0120, `data-deletions.ts`, `TIMOTIME_DATA_DELETIONS_INTERVAL_MS`): nową tabelę dopisz do usuwania i jego polityk RLS albo do `KEPT_MODELS`; zasady w [docs/agents/data-deletions.md](docs/agents/data-deletions.md).
 - Zadanie w tle wysyłające przypomnienia e-mail (`timotime.reminders`, `TIMOTIME_REMINDERS_INTERVAL_MS`, domyślnie co 5 min) startuje w `apps/web/src/instrumentation.ts`; szczegóły w [docs/agents/reminders.md](docs/agents/reminders.md).
 
 ## Polecenia
