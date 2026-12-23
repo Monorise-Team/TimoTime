@@ -24,6 +24,6 @@ Znika wszystko z danymi firmy, także ewidencja trzymana przez 10 lat po usunię
 
 - Dane firmy usuwa tylko transakcja `withCompanyRemoval` z `@timotime/db`. RLS pozwala w niej czytać i usuwać wiersze jednej firmy, i to tylko oznaczonej w `company_removals`. Niczego nie da się w niej zmienić.
 - Odbiorca zdarzeń pomija firmy z `company_removals` (`skipRemovedCompanies`), więc spóźnione zdarzenie niczego nie odtworzy. Blokada firmy sprawia, że usuwanie czeka na trwający zapis zdarzenia.
-- Nowa tabela z danymi firmy: dopisz ją do `DELETE_BY_MODEL` (najpierw wiersze zależne) i dodaj w migracji polityki `company_removal_select` i `company_removal_delete`. Tabelę bez danych firmy dopisz do `KEPT_MODELS` z powodem.
+- Nowa tabela z danymi firmy: dopisz ją do `DELETE_BY_MODEL` (najpierw wiersze zależne) i dodaj w migracji polityki `company_removal_select` i `company_removal_delete`. Każda polityka zezwalająca zaczyna się od `organization_id = current_organization_id()`, bo inaczej baza przestaje używać indeksów firmy (pilnuje tego `packages/db/test/rls-indexes.test.ts`). Tabelę bez danych firmy dopisz do `KEPT_MODELS` z powodem.
 
 Testy: `apps/web/test/data-deletions-db.test.ts` (PostgreSQL i atrapa Core).
