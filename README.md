@@ -87,7 +87,7 @@ Serwer TimoTime pobiera numerowany kanał HTTP produktu (`GET /core/v1/products/
 - po odebraniu `hirahr.absence.approved` i `hirahr.absence.cancelled` (integracja K-05, ADR-0105) zapisuje lub usuwa zatwierdzone nieobecności pracownika w `employee_absences` (wyłącznie identyfikator pracownika z Core oraz zakres dat `YYYY-MM-DD`, bez rodzaju nieobecności). Kolejność wersji pilnuje tabela `event_resource_versions` po `resourceId` łącznie dla obu typów zdarzeń, więc spóźnione starsze `approved` nigdy nie odtworzy odwołanej nieobecności,
 - po odebraniu `kivotasks.time_log.daily_total_changed` (integracja K-10, ADR-0115) zapisuje dzienną sumę czasu osoby na zadaniach w `task_time_daily_totals` (identyfikator pracownika, dzień w strefie firmy i minuty, bez treści zadań). Zasób zdarzenia musi wskazywać tę samą osobę i ten sam dzień co dane; wersja leży w tym samym wierszu, więc starsza suma nigdy nie nadpisze nowszej, a suma 0 zostaje zapisana,
 - nieznane typy zdarzeń są bezpiecznie ignorowane i przesuwają kursor,
-- interwał odpytywania ustawia zmienna `TIMOTIME_EVENT_FEED_INTERVAL_MS` w milisekundach (domyślnie `5000` przy `NODE_ENV=development`, w pozostałych środowiskach `0`, czyli wyłączone; `0` albo niepoprawna wartość również wyłącza odpytywanie),
+- interwał odpytywania ustawia zmienna `TIMOTIME_EVENT_FEED_INTERVAL_MS` w milisekundach (domyślnie `5000`; `0` albo niepoprawna wartość również wyłącza odpytywanie),
 - przy starcie serwera Node.js odpytywanie uruchamia `apps/web/src/instrumentation.ts`,
 - stan kanału trzymają trzy tabele techniczne w schemacie `public` bez RLS (nie zawierają danych osób ani firm): `event_feed_cursors` (ostatni przetworzony numer `sequence` dla kanału `core`), `processed_events` (deduplikacja przetworzonych zdarzeń) oraz `event_resource_versions` (ostatnia zastosowana wersja zasobu / tombstone),
 - ograniczenie: pamięć uprawnień jest w pamięci procesu, a kursor i przetworzone zdarzenia są wspólne w bazie, więc przy kilku instancjach serwera zdarzenie wyczyści pamięć tylko w tej, która je pobrała (pozostałe odświeżą migawkę najpóźniej po 5 minutach albo od razu przy wyższym `authz_rev` w tokenie). Dziś TimoTime działa jako jeden proces; przed skalowaniem potrzebna jest wspólna pamięć podręczna albo kursor na instancję.
@@ -211,6 +211,14 @@ pnpm check              # formatowanie, zgodność wersji, OpenAPI, lint, typy, 
 pnpm openapi:check      # sprawdzenie aktualności openapi/timotime-api.json
 pnpm test               # testy wszystkich paczek i aplikacji
 ```
+
+## Kontener dla serwerów
+
+Aplikacja działa na serwerach jako obraz kontenera (ADR-0125). Workflow `Containers` buduje go wspólnym przepisem z [Monorise-Team/.github](https://github.com/Monorise-Team/.github/tree/main/containers) i uruchamia z pustą bazą oraz atrapą Core. Ustawienia próby są w `apps/web/container.json`.
+
+- Obraz nie zawiera adresów ani sekretów: serwer bierze je ze zmiennych środowiskowych. Nazwę, pod którą działa aplikacja, poznaje z `TIMOTIME_APP_URL`.
+- Wymagane ustawienia wymienia `apps/web/src/server/required-settings.ts`. Gdy na serwerze któregoś brakuje, `/api/v1/health` zwraca błąd, a jego nazwa jest w logach. Nowe wymagane ustawienie dopisz tam i do `container.json`.
+- Obraz `tools` służy do migracji (`pnpm --filter "./packages/db" run migrate:deploy`) i rejestracji uprawnień (`pnpm --filter "./apps/web" run permissions:register`).
 
 ## Wersje
 

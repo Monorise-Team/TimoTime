@@ -68,9 +68,9 @@ export const config = {
   get coreJwks() {
     return process.env.TIMOTIME_CORE_JWKS ?? "";
   },
-  /** Interwał odpytywania kanału zdarzeń Core w ms (0 wyłącza; domyślnie 5000 w development, 0 poza nim). */
+  /** Interwał odpytywania kanału zdarzeń Core w ms (0 wyłącza; domyślnie 5000, a w testach 0). */
   get eventFeedIntervalMs() {
-    const fallback = process.env.NODE_ENV === "development" ? 5000 : 0;
+    const fallback = process.env.NODE_ENV === "test" ? 0 : 5000;
     return parseIntervalMs(process.env.TIMOTIME_EVENT_FEED_INTERVAL_MS, fallback);
   },
   /** Interwał zadania przypomnień o czasie pracy w ms (0 wyłącza; domyślnie co 5 minut). */
@@ -81,9 +81,9 @@ export const config = {
   get reportEmailsIntervalMs() {
     return parseIntervalMs(process.env.TIMOTIME_REPORT_EMAILS_INTERVAL_MS, DEFAULT_REMINDERS_INTERVAL_MS);
   },
-  /** Co ile ponawiać wysyłkę zdarzeń do Core w ms (0 wyłącza; domyślnie 5000 w development, 0 poza nim). */
+  /** Co ile ponawiać wysyłkę zdarzeń do Core w ms (0 wyłącza; domyślnie 5000, a w testach 0). */
   get outboxIntervalMs() {
-    const fallback = process.env.NODE_ENV === "development" ? 5000 : 0;
+    const fallback = process.env.NODE_ENV === "test" ? 0 : 5000;
     return parseIntervalMs(process.env.TIMOTIME_OUTBOX_INTERVAL_MS, fallback);
   },
   /** Co ile sprawdzać zlecenia usunięcia danych osób w ms (K-26, ADR-0120); `0` wyłącza. */

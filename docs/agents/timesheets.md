@@ -40,7 +40,7 @@ Migracja `20261222200000_timesheets`. Zasad pilnuje baza, a nie tylko serwer:
 - **Strefa firmy:** `requireTeamTimeZone` nie ma wartości zastępczej. Przy awarii Core miesiąca nie da się zatwierdzić, bo zła strefa zapisałaby złe granice.
 - **Poprawki:** najwyżej 12 miesięcy wstecz i bez czasu z przyszłości. Zgłoszenie zakłada, że pozostałe czekające poprawki zostaną przyjęte, a przyjęcie sprawdza nakładanie się z prawdziwymi wpisami.
 - **Ponowne otwarcie:** powód trafia do dziennika firmy w Core (`timotime.timesheet.reopened`) przed otwarciem. Bez tego wpisu miesiąc zostaje zamknięty. Zdarzenie powodu nie zawiera.
-- **Zdarzenia:** `timotime.timesheet.approved` i `timotime.timesheet.reopened` wychodzą zaraz po zapisie, a po awarii ponawia je pętla `TIMOTIME_OUTBOX_INTERVAL_MS` (domyślnie 5000 w development, poza nim 0, czyli wyłączona). Nowsza wersja miesiąca nie wyprzedza starszej.
+- **Zdarzenia:** `timotime.timesheet.approved` i `timotime.timesheet.reopened` wychodzą zaraz po zapisie, a po awarii ponawia je pętla `TIMOTIME_OUTBOX_INTERVAL_MS` (domyślnie 5000, `0` wyłącza). Nowsza wersja miesiąca nie wyprzedza starszej.
 - **CSV:** wymaga też `timotime.reports.export` i zapisuje w dzienniku `timotime.timesheet.exported` z miesiącem i liczbą osób, bez nazwisk.
 
 ## Testy

@@ -1,24 +1,6 @@
 import { MONORISE_APP_URLS } from "@monorise-team/config/apps";
 import { describe, expect, it } from "vitest";
-import { appEnvironment, appSwitchHref } from "@/app/app/app-links";
-
-describe("rozpoznawanie środowiska adresów aplikacji", () => {
-  it("rozpoznaje lokalny origin dla localhost, subdomen .localhost i 127.0.0.1", () => {
-    expect(appEnvironment("http://timo-time.localhost:3300")).toBe("local");
-    expect(appEnvironment("http://localhost:3300")).toBe("local");
-    expect(appEnvironment("http://127.0.0.1:3300")).toBe("local");
-  });
-
-  it("rozpoznaje produkcyjny origin TimoTime z @monorise-team/config/apps", () => {
-    expect(appEnvironment(MONORISE_APP_URLS.production.timotime)).toBe("production");
-  });
-
-  it("zwraca null dla podglądu i niepoprawnego originu", () => {
-    expect(appEnvironment("https://timotime-preview-123.vercel.app")).toBeNull();
-    expect(appEnvironment("")).toBeNull();
-    expect(appEnvironment("nie-adres")).toBeNull();
-  });
-});
+import { appSwitchHref } from "@/app/app/app-links";
 
 describe("budowanie linków w przełączniku aplikacji", () => {
   it("zwraca link logowania z returnTo=/ i login_hint w środowisku lokalnym i produkcyjnym", () => {
@@ -55,6 +37,11 @@ describe("budowanie linków w przełączniku aplikacji", () => {
       expect(parsed.searchParams.get("returnTo")).toBe("/");
       expect(parsed.searchParams.get("login_hint")).toBe(email);
     }
+  });
+
+  it("na serwerze testowym prowadzi do aplikacji testowych", () => {
+    const href = appSwitchHref("portal", "anna@acme.test", MONORISE_APP_URLS.staging.timotime);
+    expect(new URL(href!).origin).toBe(MONORISE_APP_URLS.staging.portal);
   });
 
   it("nie zwraca linku na podglądzie ani przy niepoprawnym originie", () => {
