@@ -1,0 +1,17 @@
+{
+  "env": {
+    "TIMOTIME_APP_URL": "https://app.smoke.test",
+    "TIMOTIME_API_URL": "https://api.smoke.test",
+    "TIMOTIME_OAUTH_CLIENT_ID": "timotime-web",
+    "TIMOTIME_OAUTH_CLIENT_SECRET": "{clientSecret}",
+    "TIMOTIME_SESSION_SECRET": "{random}"
+  },
+  "page": "/",
+  "health": "/api/v1/health",
+  "product": {
+    "key": "timotime",
+    "clientId": "timotime-web",
+    "database": "timo_time",
+    "read": "/api/v1/time/current"
+  }
+}
