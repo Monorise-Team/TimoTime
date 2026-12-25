@@ -2,7 +2,7 @@ import { LoadingCard, MobileThemeProvider, Screen, SignInCard } from "@monorise-
 import { productThemes } from "@monorise-team/tokens";
 import { useEffect, useState } from "react";
 import { MyTime } from "./MyTime";
-import { session } from "./session";
+import { scanQrCode, session } from "./session";
 
 /** TimoTime na telefonie: logowanie kontem Monorise i ekran „Mój czas” w wyglądzie wersji webowej. */
 export function App() {
@@ -24,7 +24,8 @@ export function App() {
           <SignInCard
             product="timotime"
             description="Rejestruj czas pracy kontem Monorise, tym samym co w przeglądarce."
-            onSignIn={() => session.signIn()}
+            onSignIn={(options) => session.signIn(options)}
+            onScanQrCode={scanQrCode}
           />
         )}
       </Screen>

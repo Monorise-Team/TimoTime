@@ -47,6 +47,8 @@ Logowanie na telefonie: przycisk „Zaloguj się kontem Monorise” otwiera ekra
 
 Logowanie, sesja, systemowy sejf, motyw i podstawowe elementy ekranów pochodzą z `@monorise-team/mobile` (ADR-0124), wspólnego dla aplikacji Monorise; TimoTime podaje tylko adresy w `apps/mobile/src/session.ts`. W sejfie leży tylko token odświeżania, a logowanie zawsze pyta o konto, bo przeglądarka telefonu pamięta poprzednią osobę. Aplikacja startuje w motywie Gold, jasnym albo ciemnym jak w telefonie, i wygląda jak TimoTime w przeglądarce: tapeta motywu, szklane karty, te same ikony i kolory statusów (`apps/mobile/src/MyTime.tsx`). Pociągnięcie ekranu w dół odświeża dane.
 
+Na nowym telefonie można też wybrać „Zaloguj kodem QR” (ADR-0126): kod pokazuje komputer na stronie konta Monorise („Zaloguj telefon”), a osoba wpisuje tam numer z telefonu. Skaner pochodzi z `@monorise-team/mobile/scanner` (`expo-camera`). W symulatorze iPhone'a przycisk jest, ale skaner się nie otworzy, a na emulatorze Androida bez usług Google przycisku nie ma.
+
 Zbudowanie aplikacji w symulatorze iPhone'a (Xcode i CocoaPods): `pnpm exec expo prebuild --platform ios` w `apps/mobile`, a potem `pnpm exec expo run:ios`. Katalogi `ios/` i `android/` powstają z `app.config.ts` i nie trafiają do repozytorium.
 
 Zbudowanie aplikacji na emulatorze Androida (Android Studio z SDK, a w terminalu `ANDROID_HOME` i `JAVA_HOME` z Android Studio). Polecenia `adb reverse` łączą emulator z lokalnymi serwerami i trzeba je powtórzyć po każdym jego uruchomieniu:

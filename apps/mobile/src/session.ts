@@ -1,4 +1,5 @@
 import { createAppSession, createExpoSignIn, createSecureTokenStore } from "@monorise-team/mobile";
+import { createQrScanner } from "@monorise-team/mobile/scanner";
 import Constants from "expo-constants";
 
 const extra = Constants.expoConfig?.extra as
@@ -17,3 +18,6 @@ export const session = createAppSession(
   }),
   createSecureTokenStore("timotime.refresh-token"),
 );
+
+/** Skaner kodu QR z komputera (ADR-0126); `undefined` w telefonie bez skanera systemowego. */
+export const scanQrCode = createQrScanner();
