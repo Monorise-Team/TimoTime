@@ -33,10 +33,23 @@ const config: ExpoConfig = {
     buildNumber: String(build),
     supportsTablet: true,
   },
-  // Przezroczysty pasek systemu na dole Androida, z przyciskami w kolorze pasującym do trybu
-  plugins: [["expo-navigation-bar", { enforceContrast: false }]],
+  plugins: [
+    // Przezroczysty pasek systemu na dole Androida, z przyciskami w kolorze pasującym do trybu
+    ["expo-navigation-bar", { enforceContrast: false }],
+    // Aparat tylko do skanera przy logowaniu kodem QR (ADR-0126); mikrofonu aplikacja nie używa
+    [
+      "expo-camera",
+      {
+        cameraPermission: "TimoTime używa aparatu tylko do zeskanowania kodu QR przy logowaniu.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+  ],
   android: {
     package: "studio.monorise.timotime",
+    // Kod QR skanuje aplikacja Google, więc nasza nie prosi o aparat
+    blockedPermissions: ["android.permission.CAMERA"],
     versionCode: build,
     adaptiveIcon: {
       foregroundImage: brandFile(appIcon.png.foreground),
