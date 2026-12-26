@@ -383,7 +383,7 @@ export function TimoTimeShell({
         </SidebarNav>
       </SidebarShell>
 
-      <Card surface="reading" className="min-w-0 flex-1 overflow-y-auto">
+      <Card surface="reading" className="relative min-w-0 flex-1 overflow-y-auto">
         <main className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
           {actionError ? <Banner tone="danger" message={actionError} onDismiss={onDismissActionError} /> : null}
           {children}

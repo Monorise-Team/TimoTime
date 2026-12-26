@@ -45,7 +45,7 @@ const BASE_COLUMN_WIDTHS: Readonly<Record<ReportColumn["type"], number>> = {
 
 let cachedFonts: { readonly regular: Buffer; readonly semiBold: Buffer } | null = null;
 
-/** Leniwe wczytanie czcionek Inter; stałe ścieżki pozwalają Next.js dołączyć pliki do obrazu. */
+/** Leniwe wczytanie czcionek Inter; do obrazu serwera dołącza je `outputFileTracingIncludes` w `next.config.ts`. */
 function loadFonts(): { readonly regular: Buffer; readonly semiBold: Buffer } {
   if (!cachedFonts) {
     cachedFonts = {
