@@ -4,6 +4,7 @@
  *
  * Moduł nie importuje `server-only`, żeby testy jednostkowe działały bez środowiska Next.js.
  */
+import type { ReportTable } from "./report-table";
 
 export const CSV_SEPARATOR = ";";
 const BOM = "\uFEFF";
@@ -33,4 +34,19 @@ export function csvDocument(header: readonly string[], rows: readonly (readonly 
   const lines = [header.map((name) => quote(name)).join(CSV_SEPARATOR)];
   for (const row of rows) lines.push(row.join(CSV_SEPARATOR));
   return `${BOM}${lines.join("\r\n")}\r\n`;
+}
+
+/** Zamienia wspólną tabelę raportu na CSV z nagłówkami minut `… (min)` i ochroną przed formułami. */
+export function reportTableToCsv(table: ReportTable): string {
+  const header = table.columns.map((column) => (column.type === "minutes" ? `${column.label} (min)` : column.label));
+  const rows = table.rows.map((row) =>
+    table.columns.map((column, index) => {
+      const cell = row[index] ?? null;
+      if (cell === null) return "";
+      if (column.type === "text") return csvText(String(cell));
+      if (column.type === "flag") return csvValue(cell ? "tak" : "");
+      return csvValue(typeof cell === "boolean" ? (cell ? "tak" : "") : cell);
+    }),
+  );
+  return csvDocument(header, rows);
 }
