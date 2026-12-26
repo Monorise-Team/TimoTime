@@ -140,11 +140,11 @@ Przykład: Jan, kierownik oddziału Kraków, otwiera raport za poprzedni tydzie�
 
 - `GET /api/v1/time/task-time?from&to`: własne dzienne sumy czasu na zadaniach (do 31 dni, `timotime.entries.read_own`),
 - `GET /api/v1/reports/reconciliation?period=2026-W51` albo `?period=2026-12`: raport za tydzień od poniedziałku albo miesiąc w strefie firmy, z uprawnieniem `timotime.reports.reconciliation` w zakresie jak widok zespołu. Dla każdej osoby czas pracy (`WORK`, `REMOTE`, `BUSINESS_TRIP`, bez `BREAK`, podzielony na dni), czas na zadaniach i różnica, a w dniach oznaczenia: praca bez czasu na zadaniach, zadania ponad czas pracy i nieobecność z HiraHR,
-- `GET /api/v1/reports/reconciliation/csv?period=…`: plik CSV dla polskiego Excela, wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.report.reconciliation_exported` (okres, rodzaj zakresu, liczba osób; bez danych z raportu),
+- `GET /api/v1/reports/reconciliation/{csv|xlsx|pdf}?period=…`: plik raportu (CSV dla polskiego Excela, Excel XLSX albo PDF A4 poziomo), wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.report.reconciliation_exported` (okres, format, rodzaj zakresu, liczba osób; bez danych z raportu),
 - `GET`, `PUT` i `DELETE /api/v1/me/report-email`: e-mail z linkiem do raportu co tydzień w wybrany dzień albo co miesiąc w dniu 1–28, o 9:00 w strefie firmy, za poprzedni okres. Harmonogram (`apps/web/src/server/report-email.ts`, `TIMOTIME_REPORT_EMAILS_INTERVAL_MS`, domyślnie co 5 min, `0` wyłącza) sprawdza uprawnienie na świeżej migawce Core i wysyła przez powiadomienia Core w kategorii `timotime.reports` ze stałym `Idempotency-Key`; e-mail nie zawiera liczb ani nazwisk,
 - `GET /api/v1/me` ma w `capabilities` także `hasTaskTime` (firma ma już sumy z KivoTasks), `viewReconciliation` i `exportReconciliation`.
 
-W przeglądarce widok „Mój czas” pokazuje dzienną sumę czasu na zadaniach obok każdego dnia (gdy `hasTaskTime` jest włączone), a zakładka „Raport” (`#raporty`, skrót `g r`, link `/?period=<okres>#raporty`, widoczna przy `viewReconciliation` i `hasTaskTime`) pozwala przełączać tygodnie i miesiące, rozwijać dni osób z oznaczeniami oraz pobierać plik CSV. Ustawienia wyglądu oraz cotygodniowe lub comiesięczne e-maile z linkiem do raportu są zebrane w jednej zakładce „Ustawienia” (`#ustawienia`, skrót `g o`; sekcje `#ustawienia/wyglad` i `#ustawienia/e-mail-z-raportem`, stary adres `#wyglad` i skrót `g w` dalej otwierają wygląd).
+W przeglądarce widok „Mój czas” pokazuje dzienną sumę czasu na zadaniach obok każdego dnia (gdy `hasTaskTime` jest włączone), a zakładka „Raport” (`#raporty`, skrót `g r`, link `/?period=<okres>#raporty`, widoczna przy `viewReconciliation` i `hasTaskTime`) pozwala przełączać tygodnie i miesiące, rozwijać dni osób z oznaczeniami oraz pobierać plik XLSX, PDF albo CSV. Ustawienia wyglądu oraz cotygodniowe lub comiesięczne e-maile z linkiem do raportu są zebrane w jednej zakładce „Ustawienia” (`#ustawienia`, skrót `g o`; sekcje `#ustawienia/wyglad` i `#ustawienia/e-mail-z-raportem`, stary adres `#wyglad` i skrót `g w` dalej otwierają wygląd).
 
 ### Miesiąc czasu pracy (K-11, ADR-0122)
 
@@ -156,11 +156,11 @@ Przykład: Anna zgłasza brakujący wpis z 12 listopada od 8:00 do 16:00. Jan, k
 - `POST /api/v1/team/corrections/{id}/decision`: przyjęcie albo odrzucenie poprawki,
 - `POST /api/v1/team/months/2026-11/approve`: zatwierdzenie jednej osoby albo wielu naraz; zamyka wpisy miesiąca,
 - `POST …/employees/{id}/reopen`: ponowne otwarcie z powodem, który trafia do dziennika firmy w Core,
-- `GET /api/v1/team/months/2026-11/csv?rows=SUMMARY|DAYS`: plik dla firm bez HiraHR, wymaga też `timotime.reports.export`.
+- `GET /api/v1/team/months/2026-11/{csv|xlsx|pdf}?rows=SUMMARY|DAYS`: pliki raportu dla firm bez HiraHR, wymagają też `timotime.reports.export`.
 
 Zdarzenia do Core wychodzą ze skrzynki nadawczej, a ponawianie w tle ustawia `TIMOTIME_OUTBOX_INTERVAL_MS`. Zasady liczenia i zapisu: [`docs/agents/timesheets.md`](docs/agents/timesheets.md).
 
-W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<id>`, parametr `?month=2026-11`, skrót `g c`, widoczny przy `trackOwnTime` albo `viewTeamMonths`) pokazuje dni i sumy w strefie firmy, pozwala zgłaszać i wycofywać poprawki wpisów, rozpatrywać zgłoszenia zespołu, zatwierdzać miesiące pojedynczo lub partiami, ponownie je otwierać z powodem oraz pobierać plik CSV.
+W przeglądarce widok „Miesiąc” (`#miesiac`, `#miesiac/zespol`, `#miesiac/zespol/<id>`, parametr `?month=2026-11`, skrót `g c`, widoczny przy `trackOwnTime` albo `viewTeamMonths`) pokazuje dni i sumy w strefie firmy, pozwala zgłaszać i wycofywać poprawki wpisów, rozpatrywać zgłoszenia zespołu, zatwierdzać miesiące pojedynczo lub partiami, ponownie je otwierać z powodem oraz pobierać pliki XLSX, PDF i CSV.
 
 ### Usunięcie danych osoby (K-26, ADR-0120)
 

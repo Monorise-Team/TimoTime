@@ -14,7 +14,7 @@ Zasad logowania, odczytu i dziennika pilnuje opcja `support` w `createWebAuth` (
 
 - Uprawnienia z `support: true` w `packages/contracts/src/permissions.ts`: `entries.read` i `reports.reconciliation`, w zakresie całej firmy.
 - Miesiące zespołu bez `entries.approve`: `requireMonthsScope` daje mu zakres podglądu, a `canDecideFor` zawsze odpowiada `false`.
-- Bez plików CSV, bo `reports.export` nie ma `support`. Dane firmy nie wychodzą poza aplikację.
+- Bez plików raportów (XLSX, PDF i CSV), bo `reports.export` nie ma `support`. Dane firmy nie wychodzą poza aplikację.
 
 Oznaczaj tylko odczyt. Nie oznaczaj uprawnienia, które odsłania dane wrażliwe, na przykład rodzaj nieobecności.
 
