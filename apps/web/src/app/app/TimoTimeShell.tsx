@@ -149,7 +149,18 @@ export function TimoTimeShell({
               label: "Miesiąc",
               icon: <CalendarDays size={16} aria-hidden />,
               shortcut: "g c",
-              keywords: ["miesiac", "ewidencja", "poprawki", "zatwierdzanie", "norma", "nadgodziny"],
+              keywords: [
+                "miesiac",
+                "ewidencja",
+                "poprawki",
+                "zatwierdzanie",
+                "norma",
+                "nadgodziny",
+                "csv",
+                "excel",
+                "xlsx",
+                "pdf",
+              ],
               onSelect: () => onNavigate("month"),
             },
           ]
@@ -173,7 +184,7 @@ export function TimoTimeShell({
               label: "Raport",
               icon: <FileSpreadsheet size={16} aria-hidden />,
               shortcut: "g r",
-              keywords: ["raport", "obecnosc", "zadania", "kivotasks", "zestawienie", "csv"],
+              keywords: ["raport", "obecnosc", "zadania", "kivotasks", "zestawienie", "csv", "excel", "xlsx", "pdf"],
               onSelect: () => onNavigate("reports"),
             },
           ]

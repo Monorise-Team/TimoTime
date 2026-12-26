@@ -13,6 +13,8 @@ import {
   Menu,
   MenuContent,
   MenuItem,
+  MenuLabel,
+  MenuSeparator,
   MenuTrigger,
   Skeleton,
   useToast,
@@ -303,15 +305,30 @@ export function TeamMonth({
           <Menu>
             <MenuTrigger asChild>
               <Button variant="outline" size="sm" icon={<Download aria-hidden />}>
-                Pobierz CSV
+                Pobierz
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem onSelect={() => downloadFile(client.team.monthCsvUrl(data.month, "SUMMARY"))}>
-                Jeden wiersz na osobę
+              <MenuLabel>Jeden wiersz na osobę</MenuLabel>
+              <MenuItem onSelect={() => downloadFile(client.team.monthFileUrl(data.month, "xlsx", "SUMMARY"))}>
+                Excel (XLSX)
               </MenuItem>
-              <MenuItem onSelect={() => downloadFile(client.team.monthCsvUrl(data.month, "DAYS"))}>
-                Jeden wiersz na dzień
+              <MenuItem onSelect={() => downloadFile(client.team.monthFileUrl(data.month, "pdf", "SUMMARY"))}>
+                PDF
+              </MenuItem>
+              <MenuItem onSelect={() => downloadFile(client.team.monthFileUrl(data.month, "csv", "SUMMARY"))}>
+                CSV
+              </MenuItem>
+              <MenuSeparator />
+              <MenuLabel>Jeden wiersz na dzień</MenuLabel>
+              <MenuItem onSelect={() => downloadFile(client.team.monthFileUrl(data.month, "xlsx", "DAYS"))}>
+                Excel (XLSX)
+              </MenuItem>
+              <MenuItem onSelect={() => downloadFile(client.team.monthFileUrl(data.month, "pdf", "DAYS"))}>
+                PDF
+              </MenuItem>
+              <MenuItem onSelect={() => downloadFile(client.team.monthFileUrl(data.month, "csv", "DAYS"))}>
+                CSV
               </MenuItem>
             </MenuContent>
           </Menu>
