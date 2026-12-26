@@ -43,7 +43,7 @@
     },
     {
       "name": "Reports",
-      "description": "Raport obecności i czasu na zadaniach z KivoTasks (K-10, ADR-0115): widok, plik CSV i e-mail z linkiem."
+      "description": "Raport obecności i czasu na zadaniach z KivoTasks (K-10, ADR-0115): widok, pliki XLSX, PDF i CSV oraz e-mail z linkiem."
     }
   ],
   "paths": {
@@ -465,7 +465,7 @@
         ],
         "operationId": "exportReconciliationReport",
         "summary": "Plik CSV raportu „Obecność a czas na zadaniach”",
-        "description": "Ten sam raport w pliku CSV dla polskiego Excela (UTF-8 z BOM, średnik, jeden wiersz na osobę i dzień, minuty). Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję `timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, rodzaj zakresu i liczbę osób, bez danych z raportu.",
+        "description": "Ten sam raport w pliku CSV dla polskiego Excela (UTF-8 z BOM, średnik, jeden wiersz na osobę i dzień, minuty). Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję `timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, format, rodzaj zakresu i liczbę osób, bez danych z raportu.",
         "security": [
           {
             "bearerAuth": []
@@ -494,6 +494,192 @@
                 "schema": {
                   "type": "string",
                   "contentMediaType": "text/csv"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo nieważny token dostępu albo wygasła sesja (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do produktu albo brak uprawnienia (PRODUCT_ACCESS_REQUIRED, PERMISSION_DENIED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Błędne dane wejściowe (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Wewnętrzny błąd serwera (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Usługa zależna (MonoriseCore) chwilowo niedostępna (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/reconciliation/pdf": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "exportReconciliationPdf",
+        "summary": "Plik PDF raportu „Obecność a czas na zadaniach”",
+        "description": "Ten sam raport w pliku PDF (A4 poziomo, jeden wiersz na osobę i dzień, powtarzany nagłówek i stopka). Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję `timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, format, rodzaj zakresu i liczbę osób, bez danych z raportu.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "description": "Tydzień ISO od poniedziałku (np. `2026-W51`) albo miesiąc kalendarzowy (np. `2026-12`) w strefie czasowej firmy. Domyślnie bieżący tydzień.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(W\\d{2}|\\d{2})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plik PDF do pobrania (`Content-Disposition: attachment`).",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo nieważny token dostępu albo wygasła sesja (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do produktu albo brak uprawnienia (PRODUCT_ACCESS_REQUIRED, PERMISSION_DENIED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Błędne dane wejściowe (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Wewnętrzny błąd serwera (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Usługa zależna (MonoriseCore) chwilowo niedostępna (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/reconciliation/xlsx": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "exportReconciliationXlsx",
+        "summary": "Plik Excel (XLSX) raportu „Obecność a czas na zadaniach”",
+        "description": "Ten sam raport w arkuszu Excel (jeden wiersz na osobę i dzień, daty, format godzin i autofiltr). Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję `timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, format, rodzaj zakresu i liczbę osób, bez danych z raportu.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "description": "Tydzień ISO od poniedziałku (np. `2026-W51`) albo miesiąc kalendarzowy (np. `2026-12`) w strefie czasowej firmy. Domyślnie bieżący tydzień.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(W\\d{2}|\\d{2})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plik XLSX do pobrania (`Content-Disposition: attachment`).",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 }
               }
             }
@@ -1049,7 +1235,7 @@
         ],
         "operationId": "exportTeamTimesheets",
         "summary": "Plik CSV z miesiącem zespołu",
-        "description": "Plik dla polskiego Excela (UTF-8 z BOM, średnik, minuty) ze stanem miesiąca każdej osoby. Wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` bez danych z pliku. Wymaga `timotime.entries.approve`, w zakresie całej firmy albo poddrzewa jednostek. Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecide`).",
+        "description": "Plik dla polskiego Excela (UTF-8 z BOM, średnik, minuty) ze stanem miesiąca każdej osoby. Wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` z formatem, bez danych z pliku. Wymaga `timotime.entries.approve`, w zakresie całej firmy albo poddrzewa jednostek. Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecide`).",
         "security": [
           {
             "bearerAuth": []
@@ -1354,6 +1540,218 @@
           },
           "409": {
             "description": "Konflikt stanu wpisu czasu pracy (CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Błędne dane wejściowe (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Wewnętrzny błąd serwera (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Usługa zależna (MonoriseCore) chwilowo niedostępna (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/team/months/{month}/pdf": {
+      "get": {
+        "tags": [
+          "Timesheets"
+        ],
+        "operationId": "exportTeamTimesheetsPdf",
+        "summary": "Plik PDF z miesiącem zespołu",
+        "description": "Tabela A4 poziomo ze stanem miesiąca każdej osoby, powtarzanym nagłówkiem i stopką. Wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` z formatem, bez danych z pliku. Wymaga `timotime.entries.approve`, w zakresie całej firmy albo poddrzewa jednostek. Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecide`).",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "description": "Miesiąc kalendarzowy w strefie czasowej firmy (np. `2026-11`); przyszły daje `422`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "rows",
+            "in": "query",
+            "required": false,
+            "description": "Jeden wiersz na osobę (`SUMMARY`, domyślnie) albo na osobę i dzień (`DAYS`).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUMMARY",
+                "DAYS"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plik PDF do pobrania (`Content-Disposition: attachment`).",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo nieważny token dostępu albo wygasła sesja (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do produktu albo brak uprawnienia (PRODUCT_ACCESS_REQUIRED, PERMISSION_DENIED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Błędne dane wejściowe (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Wewnętrzny błąd serwera (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Usługa zależna (MonoriseCore) chwilowo niedostępna (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/team/months/{month}/xlsx": {
+      "get": {
+        "tags": [
+          "Timesheets"
+        ],
+        "operationId": "exportTeamTimesheetsXlsx",
+        "summary": "Plik Excel (XLSX) z miesiącem zespołu",
+        "description": "Arkusz Excel ze stanem miesiąca każdej osoby, datami, godzinami i autofiltrem. Wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` z formatem, bez danych z pliku. Wymaga `timotime.entries.approve`, w zakresie całej firmy albo poddrzewa jednostek. Własny miesiąc i własne poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecide`).",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "description": "Miesiąc kalendarzowy w strefie czasowej firmy (np. `2026-11`); przyszły daje `422`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "rows",
+            "in": "query",
+            "required": false,
+            "description": "Jeden wiersz na osobę (`SUMMARY`, domyślnie) albo na osobę i dzień (`DAYS`).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUMMARY",
+                "DAYS"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plik XLSX do pobrania (`Content-Disposition: attachment`).",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak albo nieważny token dostępu albo wygasła sesja (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do produktu albo brak uprawnienia (PRODUCT_ACCESS_REQUIRED, PERMISSION_DENIED).",
             "content": {
               "application/json": {
                 "schema": {

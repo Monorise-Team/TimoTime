@@ -81,13 +81,13 @@ export const Capabilities = z.object({
   hasTaskTime: z.boolean(),
   /** Osoba ma `timotime.reports.reconciliation` (raport obecności i czasu na zadaniach, ustawienie e-maila). */
   viewReconciliation: z.boolean(),
-  /** Osoba ma też `timotime.reports.export` (plik CSV raportu). */
+  /** Osoba ma też `timotime.reports.export` (pliki XLSX, PDF i CSV raportu). */
   exportReconciliation: z.boolean(),
   /** Osoba ma `timotime.entries.approve`: rozpatruje poprawki i zatwierdza miesiące (K-11, ADR-0122). */
   approveTime: z.boolean(),
   /** Osoba ogląda miesiące zespołu: zatwierdza je (`approveTime`) albo to operator w trybie wsparcia (ADR-0119). */
   viewTeamMonths: z.boolean(),
-  /** Osoba ma też `timotime.reports.export` (plik CSV z miesiącem zespołu). */
+  /** Osoba ma też `timotime.reports.export` (pliki XLSX, PDF i CSV z miesiącem zespołu). */
   exportTimesheets: z.boolean(),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
@@ -534,7 +534,12 @@ export const TeamTimesheetList = TimesheetPeriod.extend({
 });
 export type TeamTimesheetList = z.infer<typeof TeamTimesheetList>;
 
-/** Plik CSV miesiąca: jeden wiersz na osobę (`SUMMARY`) albo na osobę i dzień (`DAYS`). */
+/** Format pliku raportu do pobrania: CSV, Excel (XLSX) albo PDF. */
+export const REPORT_FILE_FORMATS = ["csv", "xlsx", "pdf"] as const;
+export const ReportFileFormat = z.enum(REPORT_FILE_FORMATS);
+export type ReportFileFormat = z.infer<typeof ReportFileFormat>;
+
+/** Plik raportu miesiąca (XLSX, PDF albo CSV): jeden wiersz na osobę (`SUMMARY`) albo na osobę i dzień (`DAYS`). */
 export const TimesheetExportQuery = z.object({ rows: z.enum(["SUMMARY", "DAYS"]).default("SUMMARY") });
 export type TimesheetExportQuery = z.infer<typeof TimesheetExportQuery>;
 

@@ -464,8 +464,8 @@ describe("Zatwierdzanie miesiąca", () => {
   });
 });
 
-describe("Miesiąc zespołu i plik CSV", () => {
-  it("lista obejmuje zakres kierownika, a CSV wymaga eksportu i trafia do dziennika bez nazwisk", async () => {
+describe("Miesiąc zespołu i pliki raportu", () => {
+  it("lista obejmuje zakres kierownika, a XLSX, PDF i CSV wymagają eksportu i trafiają do dziennika bez nazwisk", async () => {
     const { anna, jan, marta } = addTeam();
     await addEntry(anna, "2026-11-07T08:00:00Z", "2026-11-07T10:00:00Z");
     await approve(jan, anna);
@@ -481,6 +481,12 @@ describe("Miesiąc zespołu i plik CSV", () => {
     expect((await listTeamTimesheets(marta, MONTH, { now: NOW })).persons).toHaveLength(4);
     expect(await failureOf(listTeamTimesheets(anna, MONTH, { now: NOW }))).toBe("403 PERMISSION_DENIED");
     expect(await failureOf(exportTeamTimesheets(jan, MONTH, { rows: "SUMMARY" }))).toBe("403 PERMISSION_DENIED");
+    expect(await failureOf(exportTeamTimesheets(jan, MONTH, { rows: "SUMMARY" }, { format: "xlsx" }))).toBe(
+      "403 PERMISSION_DENIED",
+    );
+    expect(await failureOf(exportTeamTimesheets(jan, MONTH, { rows: "SUMMARY" }, { format: "pdf" }))).toBe(
+      "403 PERMISSION_DENIED",
+    );
 
     const summary = await exportTeamTimesheets(marta, MONTH, { rows: "SUMMARY" }, { now: NOW });
     expect(summary.headers.get("content-disposition")).toContain("czas-pracy-2026-11.csv");
@@ -488,10 +494,42 @@ describe("Miesiąc zespołu i plik CSV", () => {
     const days = await exportTeamTimesheets(marta, MONTH, { rows: "DAYS" }, { now: NOW });
     expect(await days.text()).toContain("Nowak;Anna;2026-11-07;zatwierdzony;120;0;0;0;tak;\r\n");
 
+    const xlsx = await exportTeamTimesheets(marta, MONTH, { rows: "SUMMARY" }, { now: NOW, format: "xlsx" });
+    expect(xlsx.headers.get("content-type")).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(xlsx.headers.get("content-disposition")).toContain("czas-pracy-2026-11.xlsx");
+    expect(xlsx.headers.get("cache-control")).toBe("no-store");
+    expect(xlsx.headers.get("x-content-type-options")).toBe("nosniff");
+    expect([...new Uint8Array(await xlsx.arrayBuffer()).slice(0, 2)]).toEqual([0x50, 0x4b]);
+
+    const pdf = await exportTeamTimesheets(marta, MONTH, { rows: "DAYS" }, { now: NOW, format: "pdf" });
+    expect(pdf.headers.get("content-type")).toBe("application/pdf");
+    expect(pdf.headers.get("content-disposition")).toContain("czas-pracy-2026-11-dni.pdf");
+    expect(pdf.headers.get("cache-control")).toBe("no-store");
+    expect(pdf.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new TextDecoder("ascii").decode(new Uint8Array(await pdf.arrayBuffer()).slice(0, 5))).toBe("%PDF-");
+
     const entries = fakeCore.auditEntries();
     expect(entries).toMatchObject([
-      { action: "timotime.timesheet.exported", resourceId: MONTH, metadata: { rows: "SUMMARY", persons: 4 } },
-      { action: "timotime.timesheet.exported", resourceId: MONTH, metadata: { rows: "DAYS", persons: 4 } },
+      {
+        action: "timotime.timesheet.exported",
+        resourceId: MONTH,
+        metadata: { rows: "SUMMARY", format: "csv", persons: 4 },
+      },
+      {
+        action: "timotime.timesheet.exported",
+        resourceId: MONTH,
+        metadata: { rows: "DAYS", format: "csv", persons: 4 },
+      },
+      {
+        action: "timotime.timesheet.exported",
+        resourceId: MONTH,
+        metadata: { rows: "SUMMARY", format: "xlsx", persons: 4 },
+      },
+      {
+        action: "timotime.timesheet.exported",
+        resourceId: MONTH,
+        metadata: { rows: "DAYS", format: "pdf", persons: 4 },
+      },
     ]);
     expect(JSON.stringify(entries)).not.toContain("Nowak");
   });

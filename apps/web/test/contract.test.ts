@@ -109,7 +109,16 @@ await defineProductContractTests({
   handler: dispatchNextRoute,
   routes: CONTRACT_ROUTES,
   openApi: () => buildOpenApiDocument(),
-  openApiOptions: { rawResponseOperations: ["exportReconciliationReport", "exportTeamTimesheets"] },
+  openApiOptions: {
+    rawResponseOperations: [
+      "exportReconciliationReport",
+      "exportReconciliationXlsx",
+      "exportReconciliationPdf",
+      "exportTeamTimesheets",
+      "exportTeamTimesheetsXlsx",
+      "exportTeamTimesheetsPdf",
+    ],
+  },
 });
 
 describe("OpenAPI TimoTime API", () => {

@@ -16,6 +16,7 @@ import {
   type ReconciliationReport,
   type ReopenTimesheetInput,
   type ReportEmailSettings,
+  type ReportFileFormat,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
   type TaskTimeList,
@@ -130,9 +131,9 @@ export function createClient({ baseUrl = "", getToken, fetch: fetchImpl = fetch 
           "GET",
           `/reports/reconciliation${query?.period ? `?period=${encodeURIComponent(query.period)}` : ""}`,
         ),
-      /** Adres pliku CSV raportu do pobrania w przeglądarce (ciasteczko sesji). */
-      reconciliationCsvUrl: (query?: ReconciliationQuery) =>
-        `${baseUrl}${API_PREFIX}/reports/reconciliation/csv${query?.period ? `?period=${encodeURIComponent(query.period)}` : ""}`,
+      /** Adres pliku raportu (CSV, XLSX albo PDF) do pobrania w przeglądarce (ciasteczko sesji). */
+      reconciliationFileUrl: (format: ReportFileFormat, query?: ReconciliationQuery) =>
+        `${baseUrl}${API_PREFIX}/reports/reconciliation/${format}${query?.period ? `?period=${encodeURIComponent(query.period)}` : ""}`,
       /** Ustawienie e-maila z raportem albo `null` (wyłączony). */
       email: () => request<ReportEmailSettings | null>("GET", "/me/report-email"),
       setEmail: (input: UpdateReportEmailInput) => request<ReportEmailSettings>("PUT", "/me/report-email", input),
@@ -157,14 +158,15 @@ export function createClient({ baseUrl = "", getToken, fetch: fetchImpl = fetch 
         request<Timesheet>("POST", `/team/months/${month}/employees/${employeeId}/reopen`, input),
       decideCorrection: (correctionId: string, input: DecideTimeCorrectionInput) =>
         request<TimeCorrection>("POST", `/team/corrections/${correctionId}/decision`, input),
-      /** Adres pliku CSV z miesiącem zespołu do pobrania w przeglądarce (ciasteczko sesji). */
-      monthCsvUrl: (month: string, rows: TimesheetExportQuery["rows"] = "SUMMARY") =>
-        `${baseUrl}${API_PREFIX}/team/months/${month}/csv?rows=${rows}`,
+      /** Adres pliku z miesiącem zespołu (CSV, XLSX albo PDF) do pobrania w przeglądarce (ciasteczko sesji). */
+      monthFileUrl: (month: string, format: ReportFileFormat, rows: TimesheetExportQuery["rows"] = "SUMMARY") =>
+        `${baseUrl}${API_PREFIX}/team/months/${month}/${format}?rows=${rows}`,
     },
   };
 }
 
 export {
+  REPORT_FILE_FORMATS,
   TIME_ENTRY_KIND_LABELS,
   TIME_ENTRY_KINDS,
   type Capabilities,
@@ -177,6 +179,7 @@ export {
   type ReconciliationTotals,
   type ReportEmailFrequency,
   type ReportEmailSettings,
+  type ReportFileFormat,
   type StartTimeEntryInput,
   type StopTimeEntryInput,
   type ApproveTimesheetsInput,

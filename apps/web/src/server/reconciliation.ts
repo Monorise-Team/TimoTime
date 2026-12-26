@@ -6,12 +6,13 @@ import {
   type ReconciliationPerson,
   type ReconciliationQuery,
   type ReconciliationReport,
+  type ReportFileFormat,
 } from "@timotime/contracts";
 import { withTeamScope } from "@timotime/db";
 import { ApiFailure } from "./api";
 import { recordAuditEntry, type AuditEntryOptions } from "./audit-log";
 import type { Caller } from "./auth";
-import { csvDocument, csvText, csvValue } from "./csv";
+import { reportTableToCsv } from "./csv";
 import { getDb } from "./db";
 import { assertPermissionScope, type GrantedScope } from "./permissions";
 import {
@@ -23,6 +24,8 @@ import {
   totalsOf,
 } from "./reconciliation-rules";
 import { addDaysToLocalDate, getZonedDateTimeParts, localStartOfDayUtc } from "./reminders-rules";
+import { reportFileResponse } from "./report-file";
+import { formatReconciliationPeriodLabel, type ReportTable } from "./report-table";
 import {
   compareTeamEmployees,
   loadTeamEmployees,
@@ -161,52 +164,62 @@ export async function getReconciliationReport(
 
 const FLAG_COLUMNS: readonly ReconciliationFlag[] = ["WORK_WITHOUT_TASKS", "TASKS_OVER_WORK", "ABSENCE"];
 
-/** Treść pliku CSV raportu: jeden wiersz na osobę i dzień. */
-export function reconciliationCsv(report: ReconciliationReport): string {
-  const rows: string[][] = [];
+/** Wspólna tabela raportu „Obecność a czas na zadaniach” (jeden wiersz na osobę i dzień). */
+export function reconciliationReportTable(report: ReconciliationReport): ReportTable {
+  const rows: (string | number | boolean)[][] = [];
   for (const person of report.persons) {
     for (const day of person.days) {
       rows.push([
-        csvText(person.employee.lastName),
-        csvText(person.employee.firstName),
-        csvValue(day.date),
-        csvValue(day.workMinutes),
-        csvValue(day.taskMinutes),
-        csvValue(day.differenceMinutes),
-        ...FLAG_COLUMNS.map((flag) => csvValue(day.flags.includes(flag) ? "tak" : "")),
+        person.employee.lastName,
+        person.employee.firstName,
+        day.date,
+        day.workMinutes,
+        day.taskMinutes,
+        day.differenceMinutes,
+        ...FLAG_COLUMNS.map((flag) => day.flags.includes(flag)),
       ]);
     }
   }
-  return csvDocument(
-    [
-      "Nazwisko",
-      "Imię",
-      "Data",
-      "Czas pracy (min)",
-      "Czas na zadaniach (min)",
-      "Różnica (min)",
-      "Praca bez czasu na zadaniach",
-      "Zadania ponad czas pracy",
-      "Nieobecność",
+  return {
+    title: "Obecność a czas na zadaniach",
+    subtitle: formatReconciliationPeriodLabel(report.period),
+    fileName: `obecnosc-a-czas-na-zadaniach-${report.period.key}`,
+    columns: [
+      { label: "Nazwisko", type: "text" },
+      { label: "Imię", type: "text" },
+      { label: "Data", type: "date" },
+      { label: "Czas pracy", type: "minutes" },
+      { label: "Czas na zadaniach", type: "minutes" },
+      { label: "Różnica", type: "minutes" },
+      { label: "Praca bez czasu na zadaniach", type: "flag" },
+      { label: "Zadania ponad czas pracy", type: "flag" },
+      { label: "Nieobecność", type: "flag" },
     ],
     rows,
-  );
+  };
+}
+
+/** Treść pliku CSV raportu: jeden wiersz na osobę i dzień. */
+export function reconciliationCsv(report: ReconciliationReport): string {
+  return reportTableToCsv(reconciliationReportTable(report));
 }
 
 /**
- * Plik CSV raportu (`GET /api/v1/reports/reconciliation/csv`). Wymaga też `timotime.reports.export` i zapisuje
- * w dzienniku Core, kto i za jaki okres pobrał raport, z rodzajem zakresu i liczbą osób, bez danych z raportu.
+ * Plik raportu (`GET /api/v1/reports/reconciliation/{csv|xlsx|pdf}`). Wymaga też `timotime.reports.export` i zapisuje
+ * w dzienniku Core, kto i za jaki okres pobrał raport, z formatem, rodzajem zakresu i liczbą osób, bez danych z raportu.
  */
-export async function exportReconciliationCsv(
+export async function exportReconciliationFile(
   caller: Caller,
   query: ReconciliationQuery,
+  format: ReportFileFormat,
   options: ReconciliationOptions & { audit?: AuditEntryOptions } = {},
 ): Promise<Response> {
   const { scope, snapshot } = await assertReconciliationScope(caller);
   if (!can(snapshot, TIMOTIME_PERMISSIONS.keys["reports.export"])) {
     throw new ApiFailure(403, "PERMISSION_DENIED", "Brak uprawnienia do eksportu raportów czasu pracy");
   }
-  const report = await buildReport(caller, query, scope, options);
+  const now = options.now ?? new Date();
+  const report = await buildReport(caller, query, scope, { ...options, now });
   await recordAuditEntry(
     {
       organizationId: caller.organizationId,
@@ -218,19 +231,25 @@ export async function exportReconciliationCsv(
         report: "reconciliation",
         periodType: report.period.type,
         period: report.period.key,
+        format,
         scope: scope.type,
         persons: report.persons.length,
       },
     },
     options.audit,
   );
-  return new Response(reconciliationCsv(report), {
-    status: 200,
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="obecnosc-a-czas-na-zadaniach-${report.period.key}.csv"`,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
+  return reportFileResponse(reconciliationReportTable(report), format, {
+    caller,
+    timeZone: report.timeZone,
+    generatedAt: now,
   });
+}
+
+/** Plik CSV raportu (`GET /api/v1/reports/reconciliation/csv`). */
+export function exportReconciliationCsv(
+  caller: Caller,
+  query: ReconciliationQuery,
+  options: ReconciliationOptions & { audit?: AuditEntryOptions } = {},
+): Promise<Response> {
+  return exportReconciliationFile(caller, query, "csv", options);
 }

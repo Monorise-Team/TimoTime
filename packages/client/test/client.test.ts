@@ -100,4 +100,26 @@ describe("klient API TimoTime", () => {
     expect(list.absences).toEqual([]);
     expect(seenEntries.url).toBe("https://time.monorise.studio/api/v1/team/entries?from=2026-11-24&to=2026-11-24");
   });
+
+  it("buduje adresy plików raportów dla CSV, XLSX i PDF", () => {
+    const client = createClient({ baseUrl: "https://time.monorise.studio" });
+    expect(client.reports.reconciliationFileUrl("csv")).toBe(
+      "https://time.monorise.studio/api/v1/reports/reconciliation/csv",
+    );
+    expect(client.reports.reconciliationFileUrl("xlsx", { period: "2026-W45" })).toBe(
+      "https://time.monorise.studio/api/v1/reports/reconciliation/xlsx?period=2026-W45",
+    );
+    expect(client.reports.reconciliationFileUrl("pdf", { period: "2026-11" })).toBe(
+      "https://time.monorise.studio/api/v1/reports/reconciliation/pdf?period=2026-11",
+    );
+    expect(client.team.monthFileUrl("2026-11", "csv")).toBe(
+      "https://time.monorise.studio/api/v1/team/months/2026-11/csv?rows=SUMMARY",
+    );
+    expect(client.team.monthFileUrl("2026-11", "xlsx", "DAYS")).toBe(
+      "https://time.monorise.studio/api/v1/team/months/2026-11/xlsx?rows=DAYS",
+    );
+    expect(client.team.monthFileUrl("2026-11", "pdf", "SUMMARY")).toBe(
+      "https://time.monorise.studio/api/v1/team/months/2026-11/pdf?rows=SUMMARY",
+    );
+  });
 });
