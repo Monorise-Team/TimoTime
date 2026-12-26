@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Kontener na AWS albo serwer Node: jeden katalog z serwerem i zależnościami (ADR-0096)
   output: "standalone",
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pdfkit", "pg"],
   experimental: { globalNotFound: true },
   poweredByHeader: false,
   // Znaczek trybu deweloperskiego w prawym dolnym rogu, żeby nie zasłaniał przycisku zwijania paska bocznego
