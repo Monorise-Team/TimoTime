@@ -149,7 +149,18 @@ export function TimoTimeShell({
               label: "Miesiąc",
               icon: <CalendarDays size={16} aria-hidden />,
               shortcut: "g c",
-              keywords: ["miesiac", "ewidencja", "poprawki", "zatwierdzanie", "norma", "nadgodziny"],
+              keywords: [
+                "miesiac",
+                "ewidencja",
+                "poprawki",
+                "zatwierdzanie",
+                "norma",
+                "nadgodziny",
+                "csv",
+                "excel",
+                "xlsx",
+                "pdf",
+              ],
               onSelect: () => onNavigate("month"),
             },
           ]
@@ -173,7 +184,7 @@ export function TimoTimeShell({
               label: "Raport",
               icon: <FileSpreadsheet size={16} aria-hidden />,
               shortcut: "g r",
-              keywords: ["raport", "obecnosc", "zadania", "kivotasks", "zestawienie", "csv"],
+              keywords: ["raport", "obecnosc", "zadania", "kivotasks", "zestawienie", "csv", "excel", "xlsx", "pdf"],
               onSelect: () => onNavigate("reports"),
             },
           ]
@@ -372,7 +383,7 @@ export function TimoTimeShell({
         </SidebarNav>
       </SidebarShell>
 
-      <Card surface="reading" className="min-w-0 flex-1 overflow-y-auto">
+      <Card surface="reading" className="relative min-w-0 flex-1 overflow-y-auto">
         <main className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
           {actionError ? <Banner tone="danger" message={actionError} onDismiss={onDismissActionError} /> : null}
           {children}

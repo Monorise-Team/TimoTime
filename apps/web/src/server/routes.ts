@@ -63,7 +63,7 @@ export const TAGS: readonly TagDefinition[] = [
   {
     name: "Reports",
     description:
-      "Raport obecności i czasu na zadaniach z KivoTasks (K-10, ADR-0115): widok, plik CSV i e-mail z linkiem.",
+      "Raport obecności i czasu na zadaniach z KivoTasks (K-10, ADR-0115): widok, pliki XLSX, PDF i CSV oraz e-mail z linkiem.",
   },
 ];
 
@@ -208,6 +208,29 @@ const USER_ERRORS = {
 const APPROVE_SCOPE_DESCRIPTION =
   "Wymaga `timotime.entries.approve`, w zakresie całej firmy albo poddrzewa jednostek. Własny miesiąc i własne " +
   "poprawki rozpatruje tylko osoba z zakresem całej firmy (`canDecide`).";
+
+const XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const TIMESHEET_EXPORT_PARAMETERS: readonly ParameterDefinition[] = [
+  MONTH_PARAMETER,
+  {
+    name: "rows",
+    in: "query",
+    required: false,
+    description: "Jeden wiersz na osobę (`SUMMARY`, domyślnie) albo na osobę i dzień (`DAYS`).",
+    schema: z.enum(["SUMMARY", "DAYS"]),
+  },
+];
+
+const TIMESHEET_EXPORT_AUDIT_DESCRIPTION =
+  "Wymaga też `timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` z formatem, " +
+  "bez danych z pliku. " +
+  APPROVE_SCOPE_DESCRIPTION;
+
+const RECONCILIATION_EXPORT_AUDIT_DESCRIPTION =
+  "Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję " +
+  "`timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, format, rodzaj zakresu i liczbę osób, " +
+  "bez danych z raportu.";
 
 export const ROUTES = {
   getHealth: {
@@ -531,24 +554,48 @@ export const ROUTES = {
     tag: "Timesheets",
     summary: "Plik CSV z miesiącem zespołu",
     description:
-      "Plik dla polskiego Excela (UTF-8 z BOM, średnik, minuty) ze stanem miesiąca każdej osoby. Wymaga też " +
-      "`timotime.reports.export` i zapisuje w dzienniku Core akcję `timotime.timesheet.exported` bez danych z pliku. " +
-      APPROVE_SCOPE_DESCRIPTION,
+      "Plik dla polskiego Excela (UTF-8 z BOM, średnik, minuty) ze stanem miesiąca każdej osoby. " +
+      TIMESHEET_EXPORT_AUDIT_DESCRIPTION,
     auth: "user",
     successStatus: 200,
     envelope: false,
-    parameters: [
-      MONTH_PARAMETER,
-      {
-        name: "rows",
-        in: "query",
-        required: false,
-        description: "Jeden wiersz na osobę (`SUMMARY`, domyślnie) albo na osobę i dzień (`DAYS`).",
-        schema: z.enum(["SUMMARY", "DAYS"]),
-      },
-    ],
+    parameters: TIMESHEET_EXPORT_PARAMETERS,
     binaryResponse: { contentTypes: ["text/csv"] },
     responseDescription: "Plik CSV do pobrania (`Content-Disposition: attachment`).",
+    errors: USER_ERRORS,
+  },
+  exportTeamTimesheetsXlsx: {
+    method: "GET",
+    path: `${API_PREFIX}/team/months/{month}/xlsx`,
+    operationId: "exportTeamTimesheetsXlsx",
+    tag: "Timesheets",
+    summary: "Plik Excel (XLSX) z miesiącem zespołu",
+    description:
+      "Arkusz Excel ze stanem miesiąca każdej osoby, datami, godzinami i autofiltrem. " +
+      TIMESHEET_EXPORT_AUDIT_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: false,
+    parameters: TIMESHEET_EXPORT_PARAMETERS,
+    binaryResponse: { contentTypes: [XLSX_CONTENT_TYPE] },
+    responseDescription: "Plik XLSX do pobrania (`Content-Disposition: attachment`).",
+    errors: USER_ERRORS,
+  },
+  exportTeamTimesheetsPdf: {
+    method: "GET",
+    path: `${API_PREFIX}/team/months/{month}/pdf`,
+    operationId: "exportTeamTimesheetsPdf",
+    tag: "Timesheets",
+    summary: "Plik PDF z miesiącem zespołu",
+    description:
+      "Tabela A4 poziomo ze stanem miesiąca każdej osoby, powtarzanym nagłówkiem i stopką. " +
+      TIMESHEET_EXPORT_AUDIT_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: false,
+    parameters: TIMESHEET_EXPORT_PARAMETERS,
+    binaryResponse: { contentTypes: ["application/pdf"] },
+    responseDescription: "Plik PDF do pobrania (`Content-Disposition: attachment`).",
     errors: USER_ERRORS,
   },
   approveTimesheets: {
@@ -672,14 +719,59 @@ export const ROUTES = {
     summary: "Plik CSV raportu „Obecność a czas na zadaniach”",
     description:
       "Ten sam raport w pliku CSV dla polskiego Excela (UTF-8 z BOM, średnik, jeden wiersz na osobę i dzień, minuty). " +
-      "Wymaga dodatkowo uprawnienia `timotime.reports.export` i zapisuje w dzienniku Core (`core:audit.write`) akcję " +
-      "`timotime.report.reconciliation_exported`: kto, kiedy, za jaki okres, rodzaj zakresu i liczbę osób, bez danych z raportu.",
+      RECONCILIATION_EXPORT_AUDIT_DESCRIPTION,
     auth: "user",
     successStatus: 200,
     envelope: false,
     parameters: PERIOD_PARAMETERS,
     binaryResponse: { contentTypes: ["text/csv"] },
     responseDescription: "Plik CSV do pobrania (`Content-Disposition: attachment`).",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  exportReconciliationXlsx: {
+    method: "GET",
+    path: `${API_PREFIX}/reports/reconciliation/xlsx`,
+    operationId: "exportReconciliationXlsx",
+    tag: "Reports",
+    summary: "Plik Excel (XLSX) raportu „Obecność a czas na zadaniach”",
+    description:
+      "Ten sam raport w arkuszu Excel (jeden wiersz na osobę i dzień, daty, format godzin i autofiltr). " +
+      RECONCILIATION_EXPORT_AUDIT_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: false,
+    parameters: PERIOD_PARAMETERS,
+    binaryResponse: { contentTypes: [XLSX_CONTENT_TYPE] },
+    responseDescription: "Plik XLSX do pobrania (`Content-Disposition: attachment`).",
+    errors: {
+      401: ["UNAUTHENTICATED"],
+      403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],
+      422: ["VALIDATION_FAILED"],
+      500: ["INTERNAL_ERROR"],
+      503: ["INTERNAL_ERROR"],
+    },
+  },
+  exportReconciliationPdf: {
+    method: "GET",
+    path: `${API_PREFIX}/reports/reconciliation/pdf`,
+    operationId: "exportReconciliationPdf",
+    tag: "Reports",
+    summary: "Plik PDF raportu „Obecność a czas na zadaniach”",
+    description:
+      "Ten sam raport w pliku PDF (A4 poziomo, jeden wiersz na osobę i dzień, powtarzany nagłówek i stopka). " +
+      RECONCILIATION_EXPORT_AUDIT_DESCRIPTION,
+    auth: "user",
+    successStatus: 200,
+    envelope: false,
+    parameters: PERIOD_PARAMETERS,
+    binaryResponse: { contentTypes: ["application/pdf"] },
+    responseDescription: "Plik PDF do pobrania (`Content-Disposition: attachment`).",
     errors: {
       401: ["UNAUTHENTICATED"],
       403: ["PRODUCT_ACCESS_REQUIRED", "PERMISSION_DENIED"],

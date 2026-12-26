@@ -5,7 +5,9 @@ import * as health from "@/app/api/v1/health/route";
 import * as reportEmail from "@/app/api/v1/me/report-email/route";
 import * as me from "@/app/api/v1/me/route";
 import * as reconciliationCsv from "@/app/api/v1/reports/reconciliation/csv/route";
+import * as reconciliationPdf from "@/app/api/v1/reports/reconciliation/pdf/route";
 import * as reconciliation from "@/app/api/v1/reports/reconciliation/route";
+import * as reconciliationXlsx from "@/app/api/v1/reports/reconciliation/xlsx/route";
 import * as correctionDecision from "@/app/api/v1/team/corrections/[correctionId]/decision/route";
 import * as teamCurrent from "@/app/api/v1/team/current/route";
 import * as teamEntries from "@/app/api/v1/team/entries/route";
@@ -13,7 +15,9 @@ import * as monthApprove from "@/app/api/v1/team/months/[month]/approve/route";
 import * as monthCsv from "@/app/api/v1/team/months/[month]/csv/route";
 import * as monthReopen from "@/app/api/v1/team/months/[month]/employees/[employeeId]/reopen/route";
 import * as monthEmployee from "@/app/api/v1/team/months/[month]/employees/[employeeId]/route";
+import * as monthPdf from "@/app/api/v1/team/months/[month]/pdf/route";
 import * as teamMonth from "@/app/api/v1/team/months/[month]/route";
+import * as monthXlsx from "@/app/api/v1/team/months/[month]/xlsx/route";
 import * as correctionWithdraw from "@/app/api/v1/time/corrections/[correctionId]/withdraw/route";
 import * as corrections from "@/app/api/v1/time/corrections/route";
 import * as current from "@/app/api/v1/time/current/route";
@@ -48,12 +52,16 @@ export const ROUTE_HANDLERS: Readonly<Record<string, NextRouteHandler>> = {
   "POST /api/v1/time/corrections/{correctionId}/withdraw": correctionWithdraw.POST,
   "GET /api/v1/team/months/{month}": teamMonth.GET,
   "GET /api/v1/team/months/{month}/csv": monthCsv.GET,
+  "GET /api/v1/team/months/{month}/xlsx": monthXlsx.GET,
+  "GET /api/v1/team/months/{month}/pdf": monthPdf.GET,
   "POST /api/v1/team/months/{month}/approve": monthApprove.POST,
   "GET /api/v1/team/months/{month}/employees/{employeeId}": monthEmployee.GET,
   "POST /api/v1/team/months/{month}/employees/{employeeId}/reopen": monthReopen.POST,
   "POST /api/v1/team/corrections/{correctionId}/decision": correctionDecision.POST,
   "GET /api/v1/reports/reconciliation": reconciliation.GET,
   "GET /api/v1/reports/reconciliation/csv": reconciliationCsv.GET,
+  "GET /api/v1/reports/reconciliation/xlsx": reconciliationXlsx.GET,
+  "GET /api/v1/reports/reconciliation/pdf": reconciliationPdf.GET,
   "GET /api/v1/me/report-email": reportEmail.GET,
   "PUT /api/v1/me/report-email": reportEmail.PUT,
   "DELETE /api/v1/me/report-email": reportEmail.DELETE,
@@ -106,6 +114,8 @@ export const CONTRACT_ROUTES: ProductContractBaseConfig["routes"] = [
   { method: "POST", path: `/api/v1/time/corrections/${PATH_ID}/withdraw` },
   { method: "GET", path: "/api/v1/team/months/2026-11" },
   { method: "GET", path: "/api/v1/team/months/2026-11/csv" },
+  { method: "GET", path: "/api/v1/team/months/2026-11/xlsx" },
+  { method: "GET", path: "/api/v1/team/months/2026-11/pdf" },
   { method: "POST", path: "/api/v1/team/months/2026-11/approve", body: { employeeIds: [PATH_ID] } },
   { method: "GET", path: `/api/v1/team/months/2026-11/employees/${PATH_ID}` },
   {
@@ -116,6 +126,8 @@ export const CONTRACT_ROUTES: ProductContractBaseConfig["routes"] = [
   { method: "POST", path: `/api/v1/team/corrections/${PATH_ID}/decision`, body: { decision: "ACCEPT" } },
   { method: "GET", path: "/api/v1/reports/reconciliation" },
   { method: "GET", path: "/api/v1/reports/reconciliation/csv" },
+  { method: "GET", path: "/api/v1/reports/reconciliation/xlsx" },
+  { method: "GET", path: "/api/v1/reports/reconciliation/pdf" },
   { method: "GET", path: "/api/v1/me/report-email" },
   { method: "PUT", path: "/api/v1/me/report-email", body: { frequency: "WEEKLY", weekday: 1 } },
   { method: "DELETE", path: "/api/v1/me/report-email" },

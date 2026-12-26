@@ -186,9 +186,16 @@ describe("tryb wsparcia w TimoTime", () => {
     expect(views[2]?.metadata).toMatchObject({ month: MONTH, employeeId: jan.employeeId });
   });
 
-  it("odmawia plików CSV i zmian z powodem, a po odwołaniu zgody nie zaczyna nowej sesji", async () => {
+  it("odmawia plików raportów i zmian z powodem, a po odwołaniu zgody nie zaczyna nowej sesji", async () => {
     const { grant, entry, send } = await enterAsOperator();
-    for (const path of [`/team/months/${MONTH}/csv`, "/reports/reconciliation/csv"]) {
+    for (const path of [
+      `/team/months/${MONTH}/csv`,
+      `/team/months/${MONTH}/xlsx`,
+      `/team/months/${MONTH}/pdf`,
+      "/reports/reconciliation/csv",
+      "/reports/reconciliation/xlsx",
+      "/reports/reconciliation/pdf",
+    ]) {
       expect((await send("GET", path)).status).toBe(403);
     }
     const approve = await send("POST", `/team/months/${MONTH}/approve`, { employeeIds: [jan.employeeId] });

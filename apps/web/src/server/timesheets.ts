@@ -12,6 +12,7 @@ import {
   type ApproveTimesheetsInput,
   type ApproveTimesheetsResult,
   type ReopenTimesheetInput,
+  type ReportFileFormat,
   type TeamEmployee,
   type TeamTimesheet,
   type TeamTimesheetList,
@@ -39,11 +40,12 @@ import { ApiFailure } from "./api";
 import { recordAuditEntry, type AuditEntryOptions } from "./audit-log";
 import type { Caller } from "./auth";
 import { getCompanyCalendarCache } from "./company-calendar";
-import { csvDocument, csvText, csvValue } from "./csv";
 import { getDb } from "./db";
 import { flushOutbox, TIMOTIME_EVENT_SOURCE, writeOutboxEnvelope } from "./outbox";
 import { assertPermissionScope, assertTeamReadScope, assertTimePermission, type GrantedScope } from "./permissions";
 import { parseLocalDate, type LocalDateString, type WorkSchedule } from "./reminders-rules";
+import { reportFileResponse } from "./report-file";
+import { formatMonthPeriodLabel, type ReportTable } from "./report-table";
 import {
   compareTeamEmployees,
   loadDirectoryEmployees,
@@ -56,7 +58,7 @@ import { serializeTimeEntry } from "./time-entries";
 import { buildTimesheetDays, timesheetPeriod, timesheetTotals, type TimesheetPeriod } from "./timesheet-rules";
 
 /**
- * Miesiąc czasu pracy (K-11, ADR-0122): podsumowanie osoby i zespołu, zatwierdzanie, ponowne otwarcie i plik CSV.
+ * Miesiąc czasu pracy (K-11, ADR-0122): podsumowanie osoby i zespołu, zatwierdzanie, ponowne otwarcie i pliki raportu.
  * Poprawki wpisów są w `time-corrections.ts`.
  */
 
@@ -601,7 +603,7 @@ export async function reopenTimesheet(
   return loadTimesheet(caller, employeeId, month, true, now);
 }
 
-// ── Plik CSV ────────────────────────────────────────────────────────────────
+// ── Pliki raportu (XLSX, PDF, CSV) ──────────────────────────────────────────
 
 const STATE_LABELS: Readonly<Record<TimesheetState, string>> = {
   IN_PROGRESS: "trwa",
@@ -610,85 +612,98 @@ const STATE_LABELS: Readonly<Record<TimesheetState, string>> = {
   REOPENED: "otwarty ponownie",
 };
 
-const yes = (value: boolean) => csvValue(value ? "tak" : "");
-
-function timesheetCsv({ context, persons }: TeamMonth, rows: TimesheetExportQuery["rows"]): string {
-  const personCells = (person: TeamMonth["persons"][number]) => [
-    csvText(person.employee.lastName),
-    csvText(person.employee.firstName),
-  ];
+/** Wspólna tabela raportu miesiąca zespołu dla plików CSV, XLSX i PDF. */
+export function teamTimesheetsReportTable(
+  { context, persons }: Pick<TeamMonth, "context" | "persons">,
+  rows: TimesheetExportQuery["rows"],
+): ReportTable {
+  const monthLabel = formatMonthPeriodLabel(context.period.key);
   if (rows === "DAYS") {
-    return csvDocument(
-      [
-        "Nazwisko",
-        "Imię",
-        "Data",
-        "Stan miesiąca",
-        "Czas pracy (min)",
-        "Norma (min)",
-        "Nadgodziny (min)",
-        "Godziny nocne (min)",
-        "Dzień wolny",
-        "Nieobecność",
+    return {
+      title: "Czas pracy zespołu",
+      subtitle: `${monthLabel}, dzień po dniu`,
+      fileName: `czas-pracy-${context.period.key}-dni`,
+      columns: [
+        { label: "Nazwisko", type: "text" },
+        { label: "Imię", type: "text" },
+        { label: "Data", type: "date" },
+        { label: "Stan miesiąca", type: "value" },
+        { label: "Czas pracy", type: "minutes" },
+        { label: "Norma", type: "minutes" },
+        { label: "Nadgodziny", type: "minutes" },
+        { label: "Godziny nocne", type: "minutes" },
+        { label: "Dzień wolny", type: "flag" },
+        { label: "Nieobecność", type: "flag" },
       ],
-      persons.flatMap((person) =>
+      rows: persons.flatMap((person) =>
         person.days.map((day) => [
-          ...personCells(person),
-          csvValue(day.date),
-          csvValue(STATE_LABELS[person.state]),
-          csvValue(day.workMinutes),
-          csvValue(day.normMinutes),
-          csvValue(day.overtimeMinutes),
-          csvValue(day.nightMinutes),
-          yes(day.dayOff),
-          yes(day.absent),
+          person.employee.lastName,
+          person.employee.firstName,
+          day.date,
+          STATE_LABELS[person.state],
+          day.workMinutes,
+          day.normMinutes,
+          day.overtimeMinutes,
+          day.nightMinutes,
+          day.dayOff,
+          day.absent,
         ]),
       ),
-    );
+    };
   }
-  return csvDocument(
-    [
-      "Nazwisko",
-      "Imię",
-      "Miesiąc",
-      "Stan miesiąca",
-      "Czas pracy (min)",
-      "Norma (min)",
-      "Nadgodziny (min)",
-      "Godziny nocne (min)",
-      "Praca w dni wolne (min)",
-      "Dni nieobecności",
+  return {
+    title: "Czas pracy zespołu",
+    subtitle: monthLabel,
+    fileName: `czas-pracy-${context.period.key}`,
+    columns: [
+      { label: "Nazwisko", type: "text" },
+      { label: "Imię", type: "text" },
+      { label: "Miesiąc", type: "value" },
+      { label: "Stan miesiąca", type: "value" },
+      { label: "Czas pracy", type: "minutes" },
+      { label: "Norma", type: "minutes" },
+      { label: "Nadgodziny", type: "minutes" },
+      { label: "Godziny nocne", type: "minutes" },
+      { label: "Praca w dni wolne", type: "minutes" },
+      { label: "Dni nieobecności", type: "count" },
     ],
-    persons.map((person) => [
-      ...personCells(person),
-      csvValue(context.period.key),
-      csvValue(STATE_LABELS[person.state]),
-      csvValue(person.totals.workMinutes),
-      csvValue(person.totals.normMinutes),
-      csvValue(person.totals.overtimeMinutes),
-      csvValue(person.totals.nightMinutes),
-      csvValue(person.totals.dayOffWorkMinutes),
-      csvValue(person.totals.absentDays),
+    rows: persons.map((person) => [
+      person.employee.lastName,
+      person.employee.firstName,
+      context.period.key,
+      STATE_LABELS[person.state],
+      person.totals.workMinutes,
+      person.totals.normMinutes,
+      person.totals.overtimeMinutes,
+      person.totals.nightMinutes,
+      person.totals.dayOffWorkMinutes,
+      person.totals.absentDays,
     ]),
-  );
+  };
+}
+
+export interface TimesheetExportOptions extends TimesheetOptions {
+  readonly format?: ReportFileFormat;
 }
 
 /**
- * Plik CSV z miesiącem zespołu (`GET /api/v1/team/months/{month}/csv`) dla firm bez HiraHR. Wymaga też
+ * Plik raportu miesiąca zespołu (`GET /api/v1/team/months/{month}/{csv|xlsx|pdf}`) dla firm bez HiraHR. Wymaga też
  * `timotime.reports.export`, a pobranie jest wpisem w dzienniku firmy.
  */
 export async function exportTeamTimesheets(
   caller: Caller,
   month: string,
   query: TimesheetExportQuery,
-  options: TimesheetOptions = {},
+  options: TimesheetExportOptions = {},
 ): Promise<Response> {
   const { scope, dbScope, canExport } = await requireApprovalScope(caller);
   if (!canExport) {
     throw new ApiFailure(403, "PERMISSION_DENIED", "Brak uprawnienia do eksportu raportów czasu pracy");
   }
-  const team = await loadTeamMonth(caller, dbScope, month, options.now ?? new Date());
-  const { key } = team.context.period;
+  const now = options.now ?? new Date();
+  const format = options.format ?? "csv";
+  const team = await loadTeamMonth(caller, dbScope, month, now);
+  const { key, timeZone } = team.context.period;
   await recordAuditEntry(
     {
       organizationId: caller.organizationId,
@@ -696,17 +711,13 @@ export async function exportTeamTimesheets(
       resourceType: "timesheet_month",
       resourceId: key,
       actorAccountId: caller.accountId,
-      metadata: { month: key, rows: query.rows, scope: scope.type, persons: team.persons.length },
+      metadata: { month: key, rows: query.rows, format, scope: scope.type, persons: team.persons.length },
     },
     options.audit,
   );
-  return new Response(timesheetCsv(team, query.rows), {
-    status: 200,
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="czas-pracy-${key}${query.rows === "DAYS" ? "-dni" : ""}.csv"`,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
+  return reportFileResponse(teamTimesheetsReportTable(team, query.rows), format, {
+    caller,
+    timeZone,
+    generatedAt: now,
   });
 }

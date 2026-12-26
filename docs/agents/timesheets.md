@@ -41,7 +41,7 @@ Migracja `20261222200000_timesheets`. Zasad pilnuje baza, a nie tylko serwer:
 - **Poprawki:** najwyżej 12 miesięcy wstecz i bez czasu z przyszłości. Zgłoszenie zakłada, że pozostałe czekające poprawki zostaną przyjęte, a przyjęcie sprawdza nakładanie się z prawdziwymi wpisami.
 - **Ponowne otwarcie:** powód trafia do dziennika firmy w Core (`timotime.timesheet.reopened`) przed otwarciem. Bez tego wpisu miesiąc zostaje zamknięty. Zdarzenie powodu nie zawiera.
 - **Zdarzenia:** `timotime.timesheet.approved` i `timotime.timesheet.reopened` wychodzą zaraz po zapisie, a po awarii ponawia je pętla `TIMOTIME_OUTBOX_INTERVAL_MS` (domyślnie 5000, `0` wyłącza). Nowsza wersja miesiąca nie wyprzedza starszej.
-- **CSV:** wymaga też `timotime.reports.export` i zapisuje w dzienniku `timotime.timesheet.exported` z miesiącem i liczbą osób, bez nazwisk.
+- **Pliki:** XLSX, PDF i CSV wymagają też `timotime.reports.export` i zapisują w dzienniku `timotime.timesheet.exported` z miesiącem, formatem (`csv`, `xlsx` albo `pdf`) i liczbą osób, bez nazwisk.
 
 ## Testy
 
@@ -53,7 +53,7 @@ Widok „Miesiąc” w `apps/web/src/app/app/` (`#miesiac`, `#miesiac/zespol`, `
 
 - `MonthView.tsx` trzyma wybrany miesiąc, zakładki „Mój miesiąc” / „Zespół” (tylko przy obu uprawnieniach) oraz obsługę cofnięcia do poprzedniego miesiąca po `422` dla domyślnego miesiąca.
 - `MyMonth.tsx` i `CorrectionDialog.tsx` obsługują własny miesiąc, zgłaszanie i wycofywanie poprawek z walidacją `422` przy polach.
-- `TeamMonth.tsx` pokazuje przeszkody, pomija osoby z zerowym czasem pracy przy „Zaznacz wszystkie”, wysyła zatwierdzenie w partiach po `MAX_APPROVED_TIMESHEETS` i udostępnia menu CSV.
+- `TeamMonth.tsx` pokazuje przeszkody, pomija osoby z zerowym czasem pracy przy „Zaznacz wszystkie”, wysyła zatwierdzenie w partiach po `MAX_APPROVED_TIMESHEETS` i udostępnia menu pobierania plików XLSX, PDF i CSV.
 - `PersonMonth.tsx` pokazuje czekające poprawki na górze, zatwierdzanie i ponowne otwarcie z powodem oraz odświeża dane po `409`.
 - `TimesheetDaysTable.tsx` współdzieli nagłówek stanu, 6 sum i tabelę dni z rozwijanymi wpisami.
 - `apps/web/src/lib/zoned-time.ts` i `month-helpers.ts` zawierają czyste funkcje czasu w strefie firmy (także przy zmianach czasu DST), odmiany, opisy przeszkód, zaznaczania i podziału na partie.

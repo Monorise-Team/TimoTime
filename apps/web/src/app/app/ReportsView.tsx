@@ -9,6 +9,10 @@ import {
   Card,
   CardHeader,
   EmptyState,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
   Skeleton,
   Tabs,
   TabsList,
@@ -69,7 +73,15 @@ const FLAG_ICONS: Record<ReconciliationFlag, ReactNode> = {
   ABSENCE: <CalendarOff className="size-3.5" aria-hidden />,
 };
 
-/** Widok „Raport”: obecność a czas na zadaniach (tydzień lub miesiąc) oraz eksport CSV. */
+/** Pobiera plik z adresu API tak jak link z atrybutem `download` (pozycja menu nie może być linkiem). */
+function downloadFile(url: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "";
+  link.click();
+}
+
+/** Widok „Raport”: obecność a czas na zadaniach (tydzień lub miesiąc) oraz pobieranie XLSX, PDF i CSV. */
 export function ReportsView({
   client,
   canExport,
@@ -209,12 +221,36 @@ export function ReportsView({
         <h1 className="text-xl font-semibold text-text-primary">Obecność a czas na zadaniach</h1>
         <div className="flex flex-wrap items-center gap-2">
           {canExport && report ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={client.reports.reconciliationCsvUrl({ period: report.period.key })} download>
-                <Download aria-hidden />
-                Pobierz CSV
-              </a>
-            </Button>
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="outline" size="sm" icon={<Download aria-hidden />}>
+                  Pobierz
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem
+                  onSelect={() =>
+                    downloadFile(client.reports.reconciliationFileUrl("xlsx", { period: report.period.key }))
+                  }
+                >
+                  Excel (XLSX)
+                </MenuItem>
+                <MenuItem
+                  onSelect={() =>
+                    downloadFile(client.reports.reconciliationFileUrl("pdf", { period: report.period.key }))
+                  }
+                >
+                  PDF
+                </MenuItem>
+                <MenuItem
+                  onSelect={() =>
+                    downloadFile(client.reports.reconciliationFileUrl("csv", { period: report.period.key }))
+                  }
+                >
+                  CSV
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           ) : null}
           <Button
             variant="secondary"

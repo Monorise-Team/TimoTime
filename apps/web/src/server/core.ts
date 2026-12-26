@@ -144,3 +144,17 @@ async function getSupportProfile(caller: Caller, support: SupportAccess): Promis
     support: { expiresAt: support.expiresAt.toISOString() },
   };
 }
+
+/**
+ * Nazwa firmy do nagłówka PDF pobierana tak samo jak w `/api/v1/me` (tokenem osoby). Gdy brak sesji
+ * albo Core nie odpowie, plik PDF powstaje bez nazwy firmy.
+ */
+export async function getOrganizationNameForReport(caller: Caller): Promise<string | null> {
+  if (!caller.session) return null;
+  try {
+    const me = await createUserCoreClient(caller.session).getMe();
+    return me.organization.name.trim() || null;
+  } catch {
+    return null;
+  }
+}

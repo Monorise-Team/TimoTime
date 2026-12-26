@@ -16,7 +16,9 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as reportEmailRoute from "@/app/api/v1/me/report-email/route";
 import * as csvRoute from "@/app/api/v1/reports/reconciliation/csv/route";
+import * as pdfRoute from "@/app/api/v1/reports/reconciliation/pdf/route";
 import * as reconciliationRoute from "@/app/api/v1/reports/reconciliation/route";
+import * as xlsxRoute from "@/app/api/v1/reports/reconciliation/xlsx/route";
 import * as taskTimeRoute from "@/app/api/v1/time/task-time/route";
 import type { Caller } from "@/server/auth";
 import { resetMachineCoreTokenCache } from "@/server/core";
@@ -391,7 +393,7 @@ describe("K-10: czas na zadaniach z KivoTasks i raport obecności", () => {
     expect(missingWeek.status).toBe(422);
   });
 
-  it("plik CSV wymaga uprawnienia do eksportu i zapisuje jeden wpis w dzienniku Core bez danych z raportu", async () => {
+  it("pliki CSV, XLSX i PDF wymagają uprawnienia do eksportu i zapisują po jednym wpisie w dzienniku Core bez danych z raportu", async () => {
     const anna = await addPerson("Anna", "Nowak", krakowUnitId, [
       { roleId: employeeRoleId, scope: { type: "ORGANIZATION" } },
     ]);
@@ -403,14 +405,20 @@ describe("K-10: czas na zadaniach z KivoTasks i raport obecności", () => {
     ]);
     await seedAnnaWeek(anna);
 
-    const denied = await call(csvRoute.GET, `/reports/reconciliation/csv?period=${WEEK}`, { token: ewa.token });
-    expect(denied.status).toBe(403);
+    const deniedCsv = await call(csvRoute.GET, `/reports/reconciliation/csv?period=${WEEK}`, { token: ewa.token });
+    const deniedXlsx = await call(xlsxRoute.GET, `/reports/reconciliation/xlsx?period=${WEEK}`, { token: ewa.token });
+    const deniedPdf = await call(pdfRoute.GET, `/reports/reconciliation/pdf?period=${WEEK}`, { token: ewa.token });
+    expect(deniedCsv.status).toBe(403);
+    expect(deniedXlsx.status).toBe(403);
+    expect(deniedPdf.status).toBe(403);
     expect(fakeCore.auditEntries()).toHaveLength(0);
 
     const response = await call(csvRoute.GET, `/reports/reconciliation/csv?period=${WEEK}`, { token: marta.token });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("content-disposition")).toContain(`obecnosc-a-czas-na-zadaniach-${WEEK}.csv`);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("x-request-id")).toMatch(/^req_/);
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
@@ -419,17 +427,78 @@ describe("K-10: czas na zadaniach z KivoTasks i raport obecności", () => {
     expect(text).toContain("Nowak;Anna;2026-11-03;480;0;480;tak;;\r\n");
     expect(text).toContain("Nowak;Anna;2026-11-04;0;30;-30;;tak;tak\r\n");
 
-    const entries = fakeCore.auditEntries();
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({
-      organizationId: acme.id,
-      actorAccountId: marta.employee.accountId,
-      action: "timotime.report.reconciliation_exported",
-      resourceType: "report_period",
-      resourceId: WEEK,
-      metadata: { report: "reconciliation", periodType: "WEEK", period: WEEK, scope: "ORGANIZATION", persons: 1 },
+    const xlsxResponse = await call(xlsxRoute.GET, `/reports/reconciliation/xlsx?period=${WEEK}`, {
+      token: marta.token,
     });
-    expect(JSON.stringify(entries[0]?.metadata)).not.toContain("Nowak");
+    expect(xlsxResponse.status).toBe(200);
+    expect(xlsxResponse.headers.get("content-type")).toBe(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(xlsxResponse.headers.get("content-disposition")).toContain(`obecnosc-a-czas-na-zadaniach-${WEEK}.xlsx`);
+    expect(xlsxResponse.headers.get("cache-control")).toBe("no-store");
+    expect(xlsxResponse.headers.get("x-content-type-options")).toBe("nosniff");
+    expect([...new Uint8Array(await xlsxResponse.arrayBuffer()).slice(0, 2)]).toEqual([0x50, 0x4b]);
+
+    const pdfResponse = await call(pdfRoute.GET, `/reports/reconciliation/pdf?period=${WEEK}`, {
+      token: marta.token,
+    });
+    expect(pdfResponse.status).toBe(200);
+    expect(pdfResponse.headers.get("content-type")).toBe("application/pdf");
+    expect(pdfResponse.headers.get("content-disposition")).toContain(`obecnosc-a-czas-na-zadaniach-${WEEK}.pdf`);
+    expect(pdfResponse.headers.get("cache-control")).toBe("no-store");
+    expect(pdfResponse.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new TextDecoder("ascii").decode(new Uint8Array(await pdfResponse.arrayBuffer()).slice(0, 5))).toBe("%PDF-");
+
+    const entries = fakeCore.auditEntries();
+    expect(entries).toHaveLength(3);
+    expect(entries).toMatchObject([
+      {
+        organizationId: acme.id,
+        actorAccountId: marta.employee.accountId,
+        action: "timotime.report.reconciliation_exported",
+        resourceType: "report_period",
+        resourceId: WEEK,
+        metadata: {
+          report: "reconciliation",
+          periodType: "WEEK",
+          period: WEEK,
+          format: "csv",
+          scope: "ORGANIZATION",
+          persons: 1,
+        },
+      },
+      {
+        organizationId: acme.id,
+        actorAccountId: marta.employee.accountId,
+        action: "timotime.report.reconciliation_exported",
+        resourceType: "report_period",
+        resourceId: WEEK,
+        metadata: {
+          report: "reconciliation",
+          periodType: "WEEK",
+          period: WEEK,
+          format: "xlsx",
+          scope: "ORGANIZATION",
+          persons: 1,
+        },
+      },
+      {
+        organizationId: acme.id,
+        actorAccountId: marta.employee.accountId,
+        action: "timotime.report.reconciliation_exported",
+        resourceType: "report_period",
+        resourceId: WEEK,
+        metadata: {
+          report: "reconciliation",
+          periodType: "WEEK",
+          period: WEEK,
+          format: "pdf",
+          scope: "ORGANIZATION",
+          persons: 1,
+        },
+      },
+    ]);
+    expect(JSON.stringify(entries.map((entry) => entry.metadata))).not.toContain("Nowak");
   });
 
   it("zapisuje ustawienie e-maila tylko z uprawnieniem do raportu i waliduje dzień", async () => {
